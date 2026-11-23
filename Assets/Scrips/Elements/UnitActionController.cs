@@ -646,7 +646,7 @@ namespace Elements
             for (int index = 0; index < _skill.ActionParameters.Count; ++index)
                 _skill.ActionParameters[index].Initialize(Owner);
         }
-        private void actionStartFirstProcess(Skill _skill, out bool _hasNoTarget, bool _resetActionTriggerOnly)
+        private void actionStartFirstProcess(Skill _skill, out bool _hasNoTarget, bool _resetActionTriggerOnly, bool resetCancel = true)
         {
             //IL_0064: Unknown result type (might be due to invalid IL or missing references)
             //IL_017a: Unknown result type (might be due to invalid IL or missing references)
@@ -671,7 +671,8 @@ namespace Elements
             _skill.AlreadyAddAttackSelfSeal = false;
             _skill.AlreadyExexActionByHit = false;
             _skill.LifeSteal = 0;
-            _skill.Cancel = false;
+            if (resetCancel)
+                _skill.Cancel = false;
             _skill.EffectBranchId = 0;
             _skill.LoopEffectAlreadyDone = false;
             ContinuousActionEndDone = false;
@@ -803,7 +804,8 @@ namespace Elements
         public void ExecSkillWithTargetId(Skill _skill, int _actionId)
         {
             bool hasNoTarget = false;
-            actionStartFirstProcess(_skill, out hasNoTarget, true);
+            // An enchanted follow-up can execute after the cast was interrupted.
+            actionStartFirstProcess(_skill, out hasNoTarget, true, resetCancel: false);
             _skill.ReadySkill();
             _skill.AweValue = Owner.CalcAweValue(false, false);
             for(int i = 0; i < _skill.ActionParameters.Count; i++)

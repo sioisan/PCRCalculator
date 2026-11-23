@@ -2474,15 +2474,24 @@ namespace PCRCaculator
         public bool exDivisionFixed = true;
         public int playerLevel; // Initialized from the database after loading.
         public int playerProcess; // 0 selects the database maximum after loading.
-        public bool enableGuildLevelBonus = false;
+        public bool enableGuildLevelBonus = true;
         //public int maxLove = 8;
         public int maxUniqueEqLv; // Initialized from the database after loading.
         //public float bodyWidth = 100;
         public bool allowRarity6 = true;
         public bool showAllUnits = true;
         public int pixFix = 0;
-        public bool useDMMpath = false;
+        public bool useDMMpath = true;
         public string dmmPath = "";
+
+        [OnDeserialized]
+        private void RestoreDmmDefault(StreamingContext context)
+        {
+            // Older versions saved the untouched default as false and an empty path.
+            if (!useDMMpath && dmmPath == string.Empty)
+                useDMMpath = true;
+        }
+
         public bool ignoreLogBarrierCritical = false;
         public int maxTPUpValue = 250;//TP上限
         public Dictionary<int, int> talentLevel = new();

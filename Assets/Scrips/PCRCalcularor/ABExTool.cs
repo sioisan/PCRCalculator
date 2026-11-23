@@ -26,18 +26,10 @@ namespace PCRCaculator
 
     public class ABExTool
     {
-        // DMM 客户端数据目录的兜底默认值；实际优先取 PlayerSetting.dmmPath（见 GetDmmRoot）
-        // DMM 客户端数据目录的兜底默认值；实际优先取 PlayerSetting.dmmPath（见 GetDmmRoots）
-
-        // DMM 客户端数据目录的兜底默认值；实际优先取 PlayerSetting.dmmPath（见 GetDmmRoots）
-        // 指向 LocalLow\Cygames 这一级即可，GetDmmRoots 会自动往下找游戏子目录
-        public static string DMMpath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            "AppData/LocalLow/Cygames/");
+        public static readonly string DMMpath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "AppData", "LocalLow", "Cygames");
         //const string OUTpath = "F:/apk/DMMOut/"; 
         public static string OUTpath = ""; // 由 GetDmmOutPath() 决定
-        private static SHA1CryptoServiceProvider sha1 = null;
-        private static UTF8Encoding utf8 = null;
 
         static Dictionary<string, string> ABNameDic = new Dictionary<string, string>();
         public static Dictionary<string, AssetBundle> AssetBundleDic = new Dictionary<string, AssetBundle>();
@@ -438,20 +430,11 @@ namespace PCRCaculator
         }
         public static string ComputeSHA1(string fileName)
         {
-            if (sha1 == null)
-                sha1 = new SHA1CryptoServiceProvider();
-            if (utf8 == null)
-                utf8 = new UTF8Encoding();
             if (string.IsNullOrEmpty(fileName))
-                return "";
-            byte[] bytes = utf8.GetBytes(fileName);
-            byte[] hash = sha1.ComputeHash(bytes);
-            StringBuilder stringBuilder = new StringBuilder();
-            int length = hash.Length;
-            for (int index = 0; index < length; ++index)
-                stringBuilder.Append(Convert.ToString(hash[index], 16).PadLeft(2, '0'));
-            sha1.Initialize();
-            return stringBuilder.ToString();
+                return string.Empty;
+            using var sha1 = SHA1.Create();
+            return BitConverter.ToString(sha1.ComputeHash(Encoding.UTF8.GetBytes(fileName)))
+                .Replace("-", "").ToLowerInvariant();
         }
         public static int FindAll(string containStr, string[] removeStrs, out List<int> listInt, out List<string> listStr)
         {
