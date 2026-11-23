@@ -134,6 +134,10 @@ curl --fail-with-body \
 | `IsSetMode` | `bool` | `false` | 公会战我方全员 SET |
 | `SetToggles` | `bool[]` | `null` | 按角色槽位设置 SET；`IsSetMode=true` 时全员开启 |
 | `IsSemanMode` | `bool` | `false` | 公会战使用语义 UB 输入 |
+| `BossCurrentHp` | `long?` | `null` | 可选的主 Boss 开战当前 HP，必须大于 0；高于数据库 HP 时同时作为最大 HP，未传时沿用存档设置 |
+| `BossHpByEnemyId` | `object<int,long>` | `null` | 按 `enemy_id` 覆盖多个敌人的开战当前 HP；`0` 表示该敌人已死亡，值高于数据库 HP 时同时作为最大 HP |
+| `UsePlayerSettingHP` | `bool` | `false` | 按导入轴中的玩家血量设置开关应用自定义 Boss HP |
+| `PlayerSetingHP` | `long` | `0` | 导入轴中的玩家血量设置值，按原 GUI 规则应用到对应敌人 |
 | `UBExecTimeList` | `float[][]` | `null` | 帧模式的 UB 时间表 |
 | `SemanUBExecTimeList` | `int[][]` | `null` | 语义模式的 UB 条件编码，每个角色一行 |
 | `UseSequenceUB` | `bool` | `false` | 启用语义 UB 的全局释放顺序 |
@@ -283,7 +287,7 @@ curl --fail-with-body \
 | `OnceResult` | `NeedOnceResult=true` 时提供单场摘要，伤害读 `currentDamage` |
 | `OptimizationFitness` | `OptimizationTarget` 对应的单场评分，默认 `null` |
 | `TalentLevel`、`TalentSkill`、`TeamSkill` | 运行时强化信息描述 |
-| `Validation` | 当前 DTO 的预留字段，此控制器未填充 |
+| `Validation` | 服务端战斗状态快照，包含主 Boss 和 `EnemyHpSnapshots` 中各敌人的初始/结束 HP、最大 HP 与死亡状态；无法识别主敌人时 `Checked=false` |
 
 ## 3. CalcStats 统计选项
 

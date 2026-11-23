@@ -395,6 +395,7 @@ namespace Elements.Battle
             public bool MainIsDead { get; set; }
             public int LimitFrames { get; set; }
             public bool SupportsSimpleGuildHpCheck { get; set; }
+            public List<EnemyHpSnapshot> EnemyHpSnapshots { get; } = new List<EnemyHpSnapshot>();
 
             public void Reset()
             {
@@ -407,7 +408,18 @@ namespace Elements.Battle
                 MainIsDead = false;
                 LimitFrames = 0;
                 SupportsSimpleGuildHpCheck = false;
+                EnemyHpSnapshots.Clear();
             }
+        }
+
+        public sealed class EnemyHpSnapshot
+        {
+            public int EnemyId { get; set; }
+            public int UnitId { get; set; }
+            public long InitialCurrentHp { get; set; }
+            public long InitialMaxHp { get; set; }
+            public long FinalHp { get; set; }
+            public bool IsDead { get; set; }
         }
 
         public BattleValidationSnapshot ValidationSnapshot { get; } = new BattleValidationSnapshot();
@@ -916,6 +928,8 @@ namespace Elements.Battle
                 if (BattleLeftTime <= 0.0f)
                 {
                     BattleLeftTime = 0.0f;
+                    // The timeout is recorded at the time limit, after the last playable frame.
+                    BattleHeaderController.CurrentFrameCount = (tempData.SettingData?.limitTime ?? 90) * 60;
                     isPauseTimeLimit = true;
                     BattleHeaderController.Instance.SetRestTime(BattleLeftTime);
                     GamePause(true);
@@ -996,30 +1010,6 @@ namespace Elements.Battle
                 semanubmanager.ProcessFrame();
                 BattleHeaderController.CurrentFrameCount++;
                 BattleHeaderController.Instance.SetRestTime(BattleLeftTime);
-                if (BattleLeftTime <= 0.0)
-                {
-                    BattleLeftTime = 0.0f;
-                    isPauseTimeLimit = true;
-                    //this.stopAllAbnormalEffect(this.UnitList);
-                    //this.stopAllAbnormalEffect(this.EnemyList);
-                    //this.appendWaveEndLog();
-                    BattleHeaderController.Instance.SetRestTime(BattleLeftTime);
-                    GamePause(true);
-                    if (targetFrameCount > 0)
-                        targetFrameCount = FrameCount;
-                    //BattleHeaderController.Instance.gameObject.SetActive(false);
-                    //this.UnitUiCtrl.HidePopUp();
-                    GameState = eBattleGameState.WAIT_WAVE_END;
-                    //this.Timer(0.5f, (System.Action)(() => this.battleProcessor.PlayTimeup((System.Action)(() => this.finishBattle(eBattleResult.TIME_OVER)))));
-                    finishBattle(eBattleResult.TIME_OVER);
-                    //BattleHeaderController.Instance.gameObject.SetActive(false);
-                    //this.UnitUiCtrl.HideSettingButtons();
-#if ENABLE_THREADING
-                    AllocOther += GC.GetAllocatedBytesForCurrentThread() - _allocSnapshot;
-                    RecordUpdateFrameDiagnosticsPhase(collectFrameDiagnostics, ref framePhaseStartTicks, ref UpdateFrameTimeTicks);
-#endif
-                    return;
-                }
             }
             ++FrameCount;
             if (BattleLeftTime <= 0.0 && battleResult != eBattleResult.WIN)
@@ -4647,6 +4637,20 @@ namespace Elements.Battle
             snapshot.MainFinalHp = snapshot.MainInitialCurrentHp;
             snapshot.MainIsDead = mainEnemy.IsDead || (long)mainEnemy.Hp <= 0L;
             snapshot.SupportsSimpleGuildHpCheck = tempData?.isGuildBattle == true && !mainEnemy.IsPartsBoss;
+            foreach (var enemy in EnemyList)
+            {
+                if (enemy == null || enemy.enemyId <= 0 || enemy.IsSummonOrPhantom)
+                    continue;
+                snapshot.EnemyHpSnapshots.Add(new EnemyHpSnapshot
+                {
+                    EnemyId = enemy.enemyId,
+                    UnitId = enemy.UnitId,
+                    InitialCurrentHp = Math.Max(0L, (long)enemy.Hp),
+                    InitialMaxHp = Math.Max(0L, (long)enemy.MaxHp),
+                    FinalHp = Math.Max(0L, (long)enemy.Hp),
+                    IsDead = enemy.IsDead || (long)enemy.Hp <= 0L,
+                });
+            }
         }
 
         public BattleValidationSnapshot RefreshBattleValidationSnapshot()
@@ -4661,6 +4665,15 @@ namespace Elements.Battle
 
             snapshot.MainFinalHp = Math.Max(0L, (long)mainEnemy.Hp);
             snapshot.MainIsDead = mainEnemy.IsDead || (long)mainEnemy.Hp <= 0L;
+            foreach (var enemySnapshot in snapshot.EnemyHpSnapshots)
+            {
+                var enemy = EnemyList.FirstOrDefault(unit => unit != null &&
+                    unit.enemyId == enemySnapshot.EnemyId && unit.UnitId == enemySnapshot.UnitId);
+                if (enemy == null)
+                    continue;
+                enemySnapshot.FinalHp = Math.Max(0L, (long)enemy.Hp);
+                enemySnapshot.IsDead = enemy.IsDead || (long)enemy.Hp <= 0L;
+            }
             return snapshot;
         }
 
@@ -5042,7 +5055,7 @@ namespace Elements.Battle
                 scale = (battleManager.resourceManager.LoadResourceImmediately(eResourceId.SPINE_MIDDLEGROUND_SCALE, (long) battleBackground) as SpineGroundScale).Scale
               }.coroutineStartProcessb__16));
             }*/
-            battleManager.BattleLeftTime = MyGameCtrl.Instance.tempData?.SettingData?.limitTime?? 90;// battleManager.tempData.PHDACAOAOMA.CAMIPEAOGNI;
+            battleManager.BattleLeftTime = MyGameCtrl.Instance.tempData?.SettingData?.limitTime ?? 90;
             // ISSUE: explicit non-virtual call
             BattleHeaderController.Instance.SetRestTime(battleManager.BattleLeftTime);
             battleManager.initializePassiveSkill();

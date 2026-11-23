@@ -1828,7 +1828,7 @@ namespace Elements
 
         private LongWithEx accumulateDamage { get; set; }
 
-        private float skillStackValDmg { get; set; }
+        private double skillStackValDmg { get; set; }
 
         private float skillStackVal { get; set; }
 
@@ -2902,7 +2902,32 @@ this.updateCurColor();
             MagicStr = Mathf.RoundToInt(baseData.Magic_str);
             MagicDef = Mathf.RoundToInt(baseData.Magic_def);
 
-            if (UnitId >= 300000 && UnitId <= 399999)
+            var battleData = MyGameCtrl.Instance.tempData;
+            long requestedEnemyHp = 0;
+            bool hasRequestedEnemyHp = battleData.isGuildBattle && enemyId > 0 &&
+                battleData.bossHpOverrides != null &&
+                battleData.bossHpOverrides.TryGetValue(enemyId, out requestedEnemyHp);
+            if (hasRequestedEnemyHp)
+            {
+                if (requestedEnemyHp < 0)
+                    throw new InvalidOperationException($"BossHpByEnemyId[{enemyId}] 不能小于 0。");
+
+                if (requestedEnemyHp > baseData.RealHp)
+                {
+                    StartMaxHP = StartHpWithoutPassive = requestedEnemyHp;
+                    MaxHp = MaxHpAfterPassive = requestedEnemyHp;
+                    Hp = requestedEnemyHp;
+                }
+                else
+                {
+                    MaxHp = MaxHpAfterPassive = (long)baseData.RealHp;
+                    if (requestedEnemyHp == 0)
+                        Hp = 0;
+                    else
+                        Hp = requestedEnemyHp;
+                }
+            }
+            else if (UnitId >= 300000 && UnitId <= 399999)
             {
                 var data = MyGameCtrl.Instance.tempData.SettingData.GetCurrentPlayerGroup();
                 bool useCustomHp = MyGameCtrl.Instance.tempData.isGuildBattle && data.usePlayerSettingHP && data.playerSetingHP > 0;
@@ -2975,15 +3000,15 @@ this.updateCurColor();
             if (IsBoss)
                 skillStackValDmg = 0; // guess this for initialize undecompilizable
             else if (_data.EnemyData != null && _data.EnemyData.virtual_hp != 0)
-                    skillStackValDmg = 1000f / _data.EnemyData.virtual_hp;
+                    skillStackValDmg = 1000.0 / _data.EnemyData.virtual_hp;
             else
-                skillStackValDmg = 1000f / baseHp;
+                skillStackValDmg = 1000.0 / baseHp;
             //卡rank相关tp获取惩罚……
             if (UnitId < 200000) // 看起来小精灵和分身不吃
             {
                 int promotionLevel = unitData_my.rank;
                 double num5 = BattleManager.CalcPlayerDamageTpReduceRate(promotionLevel);
-                skillStackValDmg = (float)skillStackValDmg * (float)num5;
+                skillStackValDmg *= num5;
             }
 
             switch (UnitUtility.GetUnitPosType((int)_data.MasterData.SearchAreaWidth))
@@ -3145,7 +3170,8 @@ this.updateCurColor();
                     conditionExSkillDictionary.Add(exSkillConditionDatum.Key, new List<ExSkillData> { exSkillData });
                 }
             }
-            if (enemyId > 0 && !IsSummon)
+            if ((enemyId > 0 && !IsSummon) ||
+                (IsOther && IsSummon && MyGameCtrl.Instance?.tempData?.IsLabyrinthBattle == true))
             {
                 OnDamage2 += GuildCalculator.Instance.RefreshTotalDamage;
             }
@@ -3978,6 +4004,12 @@ this.updateCurColor();
             if (IsBonusEnemy) // temp fix for bonus enemy position
             {
                 resetPosForEnemyUnit(RespawnPos);
+                if (MyGameCtrl.Instance.tempData.IsLabyrinthBattle)
+                {
+                    var position = transform.localPosition;
+                    position.x = 1500f;
+                    transform.localPosition = position;
+                }
                 return;
             }
             ApplyPassiveSkill(_first, true);
@@ -7472,7 +7504,9 @@ this.updateCurColor();
             }
             ChargeEnergyByReceiveDamageDictionary.Clear();
             UbTriggerSealActionDictionary.Clear();
-            ClearTranscendDamageData();
+            // During a finishing UB the effect timer resumes after the cut-in.
+            if (!IdleOnly)
+                ClearTranscendDamageData();
             ClearChangeSkillDamageRateData();
 
             for (int index = LifeStealQueueList.Count - 1; index >= 0; --index)
@@ -10702,30 +10736,27 @@ this.updateCurColor();
                 b = (DoubleWithEx)_damageData.LogBarrierExpectedDamageForEnergyCalc;
                 isNoDamageByResist = _damageData.LogBarrierExpectedIsNoDamageByResist;
             }
-            if (_damageData.DamageType == DamageData.eDamageType.ATK && IsAbnormalState(eAbnormalState.CUT_ATK_DAMAGE))
+            double cutRate = 1;
+            if (!ignore_damage_cut_action && _damageData.DamageType == DamageData.eDamageType.ATK && IsAbnormalState(eAbnormalState.CUT_ATK_DAMAGE))
             {
-                double num2 = GetAbnormalStateMainValue(eAbnormalStateCategory.CUT_ATK_DAMAGE) / 100f;
-                a *= 1f - num2;
-                b *= 1f - num2;
+                cutRate = 1.0 - GetAbnormalStateMainValue(eAbnormalStateCategory.CUT_ATK_DAMAGE) / 100.0;
             }
-            else if (_damageData.DamageType == DamageData.eDamageType.MGC && IsAbnormalState(eAbnormalState.CUT_MGC_DAMAGE))
+            else if (!ignore_damage_cut_action && _damageData.DamageType == DamageData.eDamageType.MGC && IsAbnormalState(eAbnormalState.CUT_MGC_DAMAGE))
             {
-                double num2 = GetAbnormalStateMainValue(eAbnormalStateCategory.CUT_MGC_DAMAGE) / 100f;
-                a *= 1f - num2;
-                b *= 1f - num2;
+                cutRate = 1.0 - GetAbnormalStateMainValue(eAbnormalStateCategory.CUT_MGC_DAMAGE) / 100.0;
             }
 
             double delayedCut = 1;
             if (!ignore_damage_cut_action && IsAbnormalState(eAbnormalState.CUT_ALL_DAMAGE))
             {
-                double rate = 1.0 - GetAbnormalStateMainValue(eAbnormalStateCategory.CUT_ALL_DAMAGE) / 100.0;
-                if (_damageData.ActionType == eActionType.SLIP_DAMAGE || _damageData.ActionType == eActionType.ATTACK_FIELD)
-                    delayedCut = rate;
-                else
-                {
-                    a *= rate;
-                    b *= rate;
-                }
+                cutRate *= 1.0 - GetAbnormalStateMainValue(eAbnormalStateCategory.CUT_ALL_DAMAGE) / 100.0;
+            }
+            if (_damageData.ActionType == eActionType.SLIP_DAMAGE || _damageData.ActionType == eActionType.ATTACK_FIELD)
+                delayedCut = cutRate;
+            else
+            {
+                a *= cutRate;
+                b *= cutRate;
             }
 
             double wholeDamageCutRate = WholeDamageCutPercentOrMin / 100.0;
@@ -11086,7 +11117,7 @@ this.updateCurColor();
             {
                 if (MainManager.Instance.PlayerSetting.tpCalculationChanged)
                 {
-                    var energy = BattleUtil.DoubleToInt(b * (skillStackValDmg * 1000.0)) / 1000f;
+                    var energy = b * skillStackValDmg;
                     ChargeEnergy(eSetEnergyType.BY_SET_DAMAGE, energy, false, this, false, eEffectType.COMMON, true, false, _energyChargeMultiple, damageSkill: _skill, isSlipDamage: _damageData.IsSlipDamage);
                 }
                 else
@@ -11144,9 +11175,7 @@ this.updateCurColor();
                 }
             }*/
             LongWithEx _overRecoverValue = 0;
-            // 技能的伤害量加成按护盾吸收前的数值结算。
-            if (_skill != null)
-                _skill.TotalDamage += BattleUtil.DoubleToLong(_fDamage);
+            _damageData.DamageBeforeShield = BattleUtil.DoubleToLong(_fDamage);
             double? expectedAfterBarrier = null;
             if (_damageData.ActionType != eActionType.INHIBIT_HEAL && _damageData.ActionType != eActionType.FORCE_HP_CHANGE)
             {
@@ -11167,6 +11196,8 @@ this.updateCurColor();
                 this.execBarrier(_damageData, ref _fDamage, ref _overRecoverValue);
             }
             var num6 = BattleUtil.DoubleToLong(_fDamage);
+            if (_skill != null)
+                _skill.TotalDamage += num6;
 
             bool flag2 = (long)Hp > 0L;
             long num7 = (long)Hp > MaxHp * 0.200000002980232 ? 1 : 0;

@@ -2450,7 +2450,45 @@ namespace PCRCaculator
             {
                 return enemy.detailData.prefab_id;
             }
+            else if (TryGetEnemyPrefabId(unitid, out var enemyPrefabId))
+            {
+                return enemyPrefabId;
+            }
             return unitid;
+        }
+
+        private static bool TryGetEnemyPrefabId(int unitid, out int prefabId)
+        {
+            var main = MainManager.Instance;
+            return TryGetEnemyPrefabId(main.EnemyDataDic, unitid, out prefabId)
+                || TryGetEnemyPrefabId(main.LabyrinthEnemyParameterDic, unitid, out prefabId)
+                || TryGetEnemyPrefabId(main.MirageEnemyParameterDic, unitid, out prefabId)
+                || TryGetEnemyPrefabId(main.AbyssEnemyParameterDic, unitid, out prefabId)
+                || TryGetEnemyPrefabId(main.TalentQuestEnemyParameterDic, unitid, out prefabId)
+                || TryGetEnemyPrefabId(main.TowerEnemyParameterDic, unitid, out prefabId);
+        }
+
+        private static bool TryGetEnemyPrefabId(
+            Dictionary<int, EnemyData> enemyDataDic,
+            int unitid,
+            out int prefabId)
+        {
+            if (enemyDataDic != null)
+            {
+                foreach (var enemyData in enemyDataDic.Values)
+                {
+                    if (enemyData?.unit_id == unitid
+                        && enemyData.detailData != null
+                        && enemyData.detailData.prefab_id > 0)
+                    {
+                        prefabId = enemyData.detailData.prefab_id;
+                        return true;
+                    }
+                }
+            }
+
+            prefabId = 0;
+            return false;
         }
 
         public static void FreeDeleteAndReset(int ver, int verold)
