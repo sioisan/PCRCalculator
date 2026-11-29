@@ -627,8 +627,10 @@ namespace PCRCaculator
             if (selectedCharId.Count > buttonid)
             {
                 int id = selectedCharId[buttonid];
-                if (togglePerferbs.ContainsKey(id))
-                    togglePerferbs[id].isOn = false;
+                if (togglePerferbs.TryGetValue(id, out var toggle) && toggle != null && toggle.isOn)
+                    toggle.isOn = false;
+                else
+                    OnToggleSwitched(false, id);
             }
             else
             {
