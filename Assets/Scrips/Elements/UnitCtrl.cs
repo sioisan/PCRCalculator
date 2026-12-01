@@ -13122,6 +13122,8 @@ this.updateCurColor();
             {
                 switch (_unit.CurrentState)
                 {
+                    case ActionState.IDLE:
+                        yield break;
                     case ActionState.SKILL_1:
                     case ActionState.DAMAGE:
                     case ActionState.DIE:
@@ -13139,7 +13141,11 @@ this.updateCurColor();
                             yield break;
                         }
                         else if (_unit.unitActionController.HasNextAnime(skillId) && _unit.unitActionController.IsLoopMotionPlaying(skillId))
-                            yield break;
+                        {
+                            // The movement coroutine owns the animation, but this coroutine still handles cancellation.
+                            yield return null;
+                            continue;
+                        }
                         else if (!_unit.GetCurrentSpineCtrl().IsPlayAnimeBattle || _unit.unitActionController.GetSkillMotionType(skillId) == SkillMotionType.NONE)
                         {
                             if (_unit.unitActionController.IsModeChange(skillId))
@@ -13174,7 +13180,9 @@ this.updateCurColor();
 
                             if (_unit.unitActionController.HasNextAnime(skillId))
                             {
-                                yield break;
+                                // Wait for the continuation to finish the skill or for an interrupt to cancel it.
+                                yield return null;
+                                continue;
                             }
 
                             _unit.SetState(ActionState.IDLE);
