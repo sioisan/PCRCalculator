@@ -1103,7 +1103,9 @@ namespace PCRCaculator
         {
             string result = GetUniqueEqLvDescribe();
 
-            if (uniqueEq2Lv >= 0)
+            if (MainManager.Instance.UniqueEquipment2DataDic.TryGetValue(unitId, out var uniqueEq2Rates)
+                && uniqueEq2Rates.Length > 0
+                && uniqueEq2Lv >= uniqueEq2Rates.Min(rate => rate.min_lv))
             {
                 result += " / " + GetUniqueEq2LvDescribe();
             }

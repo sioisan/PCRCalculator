@@ -152,6 +152,7 @@ namespace ExcelHelper
                     data.equipLevel = chara["equip_slot"]
                         .Select(e => (int) e["is_slot"] == 1 ? (int) e["enhancement_level"] : -1).ToArray();
                     data.uniqueEqLv = chara["unique_equip_slot"].SingleOrDefault()?.Value<int>("enhancement_level") ?? 0;
+                    data.uniqueEq2Lv = -1;
                     //专2(该模块不用了不修)
                     data.skillLevel = new[]
                     {
