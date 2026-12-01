@@ -1066,11 +1066,18 @@ namespace PCRCaculator
                 int currentEquip = exEquip[i];
                 int currentLevel = exEquipLevel[i];
                 string exEquipStr = currentEquip.ToString();
-                string value = currentEquip == 0 ? "-" :
-                    (exEquipStr.Length >= 3 && exEquipStr[^3] == '5' ? $"R{ExceedRank(i)}" :
-                    (exEquipStr.Length >= 3 && exEquipStr[^3] == '4' ? $"P{currentLevel}" :
-                    (exEquipStr.Length >= 3 && exEquipStr[^3] == '3' ? $"G{currentLevel}" :
-                    (exEquipStr.Length >= 3 && exEquipStr[^3] == '2' ? $"S{currentLevel}" : "-"))));
+                string value = "-";
+                if (currentEquip != 0 && exEquipStr.Length >= 3)
+                {
+                    switch (exEquipStr[^3])
+                    {
+                        case '6':
+                        case '5': value = $"R{ExceedRank(i)}"; break;
+                        case '4': value = $"P{currentLevel}"; break;
+                        case '3': value = $"G{currentLevel}"; break;
+                        case '2': value = $"S{currentLevel}"; break;
+                    }
+                }
                 result.Add(value);
             }
             return string.Join("/", result);
