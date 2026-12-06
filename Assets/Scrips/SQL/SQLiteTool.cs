@@ -865,6 +865,8 @@ namespace PCRCaculator.SQL
         public List<EReduction> eReductions { get; private set; }
         public Dictionary<int, Dictionary<int, ex_equipment_data>[]> unitExEquips { get; private set; }
         public Dictionary<int, List<extra_effect_unit_group>> extraEffectUnitGroupDic { get; private set; }
+        public Dictionary<int, HashSet<int>> CharaTypeGroups { get; private set; }
+        public Dictionary<int, int[]> UnitCharaTypes { get; private set; }
         public Dictionary<int, TalentSkillNode> TalentSkillNodeDic { get; private set; }
         public Dictionary<int, team_skill_title> TalentSkillTitleDic { get; private set; }
         // public Dictionary<int, talent_skill_enhance_level> TalentSkillEnhanceLevelDic { get; private set; }
@@ -1425,6 +1427,11 @@ namespace PCRCaculator.SQL
                 extraEffectUnitGroupDic = GetOptionalDatas<extra_effect_unit_group>()
                     .GroupBy(x => x.group_id)
                     .ToDictionary(g => g.Key, g => g.ToList());
+                CharaTypeGroups = GetOptionalDatas<reference_chara_type_group>()
+                    .GroupBy(row => row.group_id)
+                    .ToDictionary(group => group.Key, group => new HashSet<int>(group.Select(row => row.chara_type)));
+                UnitCharaTypes = GetOptionalDatas<chara_identity>()
+                    .ToDictionary(row => row.unit_id, row => new[] { row.chara_type, row.chara_type_2, row.chara_type_3 });
             }));
             return Task.WhenAll(tasks);
         }
@@ -1470,6 +1477,7 @@ namespace PCRCaculator.SQL
                         t4.search_area_width, t4.atk_type, (float)t4.normal_atk_cast_time, t4.guild_id, talent_id, unit_role_id)
                     {
                         moveSpeed = t4.move_speed,
+                        originalUnitId = t4.original_unit_id,
                         prefabIdBattle = t4.prefab_id_battle != 0 ? t4.prefab_id_battle : t4.prefab_id
                     };
                 }

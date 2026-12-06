@@ -89,6 +89,8 @@ namespace PCRCaculator
             public Dictionary<int, EquipmentData> equipmentDic = new Dictionary<int, EquipmentData>();//装备类与装备id的对应字典
             public Dictionary<int, UnitRarityData> unitRarityDic = new Dictionary<int, UnitRarityData>();//角色基础数据与角色id的对应字典 
             public Dictionary<int, List<extra_effect_unit_group>> extraEffectUnitGroupDic = new Dictionary<int, List<extra_effect_unit_group>>();//特别角色组(技能角色存在判断)
+            public Dictionary<int, HashSet<int>> charaTypeGroups = new Dictionary<int, HashSet<int>>();
+            public Dictionary<int, int[]> unitCharaTypes = new Dictionary<int, int[]>();
             public Dictionary<int, UnitStoryData> unitStoryDic = new Dictionary<int, UnitStoryData>();//角色羁绊奖励列表
             public Dictionary<int, List<int>> unitStoryEffectDic = new Dictionary<int, List<int>>();//角色的马甲列表
             public Dictionary<int, Dictionary<int, promotion_bonus>> rbs = new Dictionary<int, Dictionary<int, promotion_bonus>>();
@@ -827,6 +829,8 @@ namespace PCRCaculator
                                     databaseCache.equipmentDic.Add(999999, EquipmentData.EMPTYDATA);
                                 databaseCache.unitRarityDic = dbTool.Dic1 ?? databaseCache.unitRarityDic;
                                 databaseCache.extraEffectUnitGroupDic = dbTool.extraEffectUnitGroupDic ?? databaseCache.extraEffectUnitGroupDic;
+                                databaseCache.charaTypeGroups = dbTool.CharaTypeGroups;
+                                databaseCache.unitCharaTypes = dbTool.UnitCharaTypes;
                                 if (dbTool.Pair.Item1 != null) (databaseCache.unitStoryDic, databaseCache.unitStoryEffectDic, databaseCache.unitStoryLoveDic) = dbTool.Pair;
                                 databaseCache.skillDataDic = dbTool.Dic3 ?? databaseCache.skillDataDic;
                                 databaseCache.skillActionDic = dbTool.Dic4 ?? databaseCache.skillActionDic;

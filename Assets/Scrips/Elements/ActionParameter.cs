@@ -117,6 +117,8 @@ namespace Elements
 
         public int ContinuousTargetCount { get; set; }
 
+        public bool IgnoreProtect { get; protected set; }
+
         public GameObject SummonPrefab { get; set; }
 
         public AnimationCurve KnockAnimationCurve { get; set; }

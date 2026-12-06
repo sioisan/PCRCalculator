@@ -1564,7 +1564,8 @@ namespace Elements
                 uniqueData,
                 new UnitDataForView(),
                 new MasterUnitData.UnitData(unitData.unitId, detailData.name, "?", unitData.unitId, 0, detailData.minrarity, detailData.motionType, detailData.seType,
-                detailData.moveSpeed, detailData.searchAreaWidth, detailData.atkType, detailData.normalAtkCastTime, 0, 0, 0, 0, detailData.guildId),
+                detailData.moveSpeed, detailData.searchAreaWidth, detailData.atkType, detailData.normalAtkCastTime, 0, 0, 0, 0, detailData.guildId,
+                originalUnitID: detailData.originalUnitId),
                 new MasterUnitSkillData.UnitSkillData(
                     unit_id: unitData.unitId,
                     union_burst: skillData.UB,

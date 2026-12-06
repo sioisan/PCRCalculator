@@ -2151,6 +2151,7 @@ namespace PCRCaculator
     public class UnitDetailData
     {
         public int unitid;
+        public int originalUnitId;
         public int prefabIdBattle;
         public string name;
         public int minrarity;//初始星级
