@@ -4,6 +4,7 @@ using Org.BouncyCastle.Utilities;
 using PCRApi;
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -34,6 +35,17 @@ namespace PCRCaculator
         static Dictionary<string, string> ABNameDic = new Dictionary<string, string>();
         public static Dictionary<string, AssetBundle> AssetBundleDic = new Dictionary<string, AssetBundle>();
         static Dictionary<string, Sprite> spriteDic = new Dictionary<string, Sprite>();
+
+        private sealed class VerifiedBundleCacheFile
+        {
+            public string Md5;
+            public long ExpectedSize;
+            public long Length;
+            public long LastWriteTimeUtcTicks;
+        }
+
+        private static readonly ConcurrentDictionary<string, VerifiedBundleCacheFile>
+            verifiedBundleCacheFiles = new ConcurrentDictionary<string, VerifiedBundleCacheFile>(StringComparer.Ordinal);
 
 /*#if UNITY_EDITOR
         [MenuItem("PCRTools/DMM/从DMM客户端导出所有角色的.unity3d资源")]
@@ -1311,20 +1323,73 @@ namespace PCRCaculator
         {
             reason = null;
             var fileInfo = new FileInfo(file);
+            fileInfo.Refresh();
+            if (!fileInfo.Exists)
+            {
+                reason = "cache file does not exist";
+                return false;
+            }
+
             if (content.size > 0 && fileInfo.Length != content.size)
             {
                 reason = $"size mismatch, expected {content.size}, actual {fileInfo.Length}";
                 return false;
             }
 
+            string verificationKey = Path.GetFullPath(file);
+            long length = fileInfo.Length;
+            long lastWriteTimeUtcTicks = fileInfo.LastWriteTimeUtc.Ticks;
+            if (verifiedBundleCacheFiles.TryGetValue(verificationKey, out var verified)
+                && string.Equals(verified.Md5, content.md5, StringComparison.OrdinalIgnoreCase)
+                && verified.ExpectedSize == content.size
+                && verified.Length == length
+                && verified.LastWriteTimeUtcTicks == lastWriteTimeUtcTicks)
+            {
+                return true;
+            }
+
             var actualMd5 = CalcFileMd5(file);
             if (!string.Equals(actualMd5, content.md5, StringComparison.OrdinalIgnoreCase))
             {
+                verifiedBundleCacheFiles.TryRemove(verificationKey, out _);
                 reason = $"md5 mismatch, expected {content.md5}, actual {actualMd5}";
                 return false;
             }
 
+            fileInfo.Refresh();
+            if (!fileInfo.Exists || fileInfo.Length != length
+                || fileInfo.LastWriteTimeUtc.Ticks != lastWriteTimeUtcTicks)
+            {
+                verifiedBundleCacheFiles.TryRemove(verificationKey, out _);
+                reason = "cache file changed while its checksum was being verified";
+                return false;
+            }
+
+            RememberVerifiedBundleCacheFile(file, content, fileInfo);
+
             return true;
+        }
+
+        private static void RememberVerifiedBundleCacheFile(
+            string file,
+            Content content,
+            FileInfo fileInfo = null)
+        {
+            if (content == null)
+                return;
+
+            fileInfo ??= new FileInfo(file);
+            fileInfo.Refresh();
+            if (!fileInfo.Exists)
+                return;
+
+            verifiedBundleCacheFiles[Path.GetFullPath(file)] = new VerifiedBundleCacheFile
+            {
+                Md5 = content.md5,
+                ExpectedSize = content.size,
+                Length = fileInfo.Length,
+                LastWriteTimeUtcTicks = fileInfo.LastWriteTimeUtc.Ticks,
+            };
         }
 
         private static string CalcFileMd5(string file)
@@ -1338,6 +1403,7 @@ namespace PCRCaculator
         {
             try
             {
+                verifiedBundleCacheFiles.TryRemove(Path.GetFullPath(file), out _);
                 if (!File.Exists(file)) return true;
 
                 var cacheDir = Path.GetDirectoryName(file);
@@ -1388,6 +1454,8 @@ namespace PCRCaculator
                 if (File.Exists(file))
                     File.Delete(file);
                 File.Move(temp, file);
+                if (TryGetManifestContent(fullname, mgr, out var content))
+                    RememberVerifiedBundleCacheFile(file, content);
                 return true;
             }
             catch (Exception ex)
@@ -1418,9 +1486,17 @@ namespace PCRCaculator
 
             if (File.Exists(file))
             {
-                var existingBytes = File.ReadAllBytes(file);
-                if (IsExpectedBundleBytes(fullname, existingBytes, mgr, file))
-                    return existingBytes;
+                if (TryGetManifestContent(fullname, mgr, out var content))
+                {
+                    if (IsExpectedBundleFile(file, fullname, content, out _))
+                        return File.ReadAllBytes(file);
+                }
+                else
+                {
+                    var existingBytes = File.ReadAllBytes(file);
+                    if (IsExpectedBundleBytes(fullname, existingBytes, mgr, file))
+                        return existingBytes;
+                }
 
                 if (!QuarantineCorruptBundleFile(file, fullname))
                     return null;
@@ -1429,20 +1505,48 @@ namespace PCRCaculator
             // 本地来源按代价从低到高尝试，最后才联网
             var reusedBytes = TryReadFromDmmPath(fullname, mgr, file);
             if (reusedBytes != null)
+            {
+                RememberCurrentBundleCacheFile(file, fullname, mgr);
                 return reusedBytes;
+            }
 
             reusedBytes = TryReuseBundleFromOtherVersion(fullname, mgr, file);
             if (reusedBytes != null)
+            {
+                RememberCurrentBundleCacheFile(file, fullname, mgr);
                 return reusedBytes;
+            }
 
             reusedBytes = TryReuseFromPool(fullname, mgr, file);
             if (reusedBytes != null)
+            {
+                RememberCurrentBundleCacheFile(file, fullname, mgr);
                 return reusedBytes;
+            }
             var resolvedBytes = ResolveVerifiedBundleBytes(fullname, mgr);
             if (resolvedBytes == null)
                 return null;
 
             return TryWriteBundleCacheFile(file, fullname, resolvedBytes, mgr) ? resolvedBytes : null;
+        }
+
+        private static void RememberCurrentBundleCacheFile(string file, string fullname, AssetManager mgr)
+        {
+            if (TryGetManifestContent(fullname, mgr, out var content))
+                RememberVerifiedBundleCacheFile(file, content);
+        }
+
+        private static bool EnsureBundleCacheFile(string fullname, AssetManager mgr)
+        {
+            var file = GetBundleCachePath(fullname, mgr);
+            if (File.Exists(file)
+                && TryGetManifestContent(fullname, mgr, out var content)
+                && IsExpectedBundleFile(file, fullname, content, out _))
+            {
+                return true;
+            }
+
+            return ReadOrRepairBundleCacheFile(fullname, mgr) != null;
         }
 
         // ------------------------------------------------------------------
@@ -1973,8 +2077,16 @@ namespace PCRCaculator
             foreach (int id in ids)
             {
                 string bundleName = GetSpriteBundleName(type, id);
-                if (!string.IsNullOrEmpty(bundleName))
-                    bundleNames.Add(bundleName);
+                if (string.IsNullOrEmpty(bundleName))
+                    continue;
+
+                if (spriteDic.TryGetValue(bundleName, out var cachedSprite) && cachedSprite != null)
+                    continue;
+
+                if (AssetBundleDic.TryGetValue(bundleName, out var cachedBundle) && cachedBundle != null)
+                    continue;
+
+                bundleNames.Add(bundleName);
             }
             if (bundleNames.Count == 0)
                 return;
@@ -1987,8 +2099,7 @@ namespace PCRCaculator
                 {
                     if (!TryGetManifestContent(name, manager, out _))
                         return false;
-                    ReadOrRepairBundleCacheFile(name, manager);
-                    return true;
+                    return EnsureBundleCacheFile(name, manager);
                 }),
                 AssetDownloadUtil.DefaultConcurrency));
 #endif
@@ -2497,6 +2608,7 @@ namespace PCRCaculator
             PlayerPrefs.Save();
             AssetBundleDic.Clear();
             spriteDic.Clear();
+            verifiedBundleCacheFiles.Clear();
             AssetBundle.UnloadAllAssetBundles(true);
             string path = Application.streamingAssetsPath + "/../.ABExt2";
             if (Application.platform == RuntimePlatform.Android)
