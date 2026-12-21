@@ -614,11 +614,7 @@ namespace Elements
             // Players: assume request provides PCRCaculator.UnitData list
             tempData.playerList = req.PlayerList ?? new List<PCRCaculator.UnitData>();
             tempData.isGuildBattle = req.IsGuildBattle;
-            tempData.infiniteBossHp = req.InfiniteBossHp;
-            tempData.bossCurrentHpOverride = req.BossCurrentHp;
-            tempData.bossHpOverrides = req.BossHpByEnemyId != null
-                ? new Dictionary<int, long>(req.BossHpByEnemyId)
-                : new Dictionary<int, long>();
+            tempData.bossHpOverrides = req.BossHpByEnemyId != null ? new Dictionary<int, long>(req.BossHpByEnemyId) : new Dictionary<int, long>();
             tempData.waveGroupId = req.WaveGroupId;
 
             tempData.playerList = tempData.playerList
@@ -1452,8 +1448,6 @@ namespace Elements
         public List<List<float>> UBExecTimeList;
         public int tryCount = 30;
         public bool isGuildBattle;
-        public bool infiniteBossHp;
-        public long? bossCurrentHpOverride;
         public Dictionary<int, long> bossHpOverrides = new Dictionary<int, long>();
         public bool isGuildEnemyViolent;
         public bool useSequenceUB;

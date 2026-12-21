@@ -2911,7 +2911,6 @@ this.updateCurColor();
             {
                 if (requestedEnemyHp < 0)
                     throw new InvalidOperationException($"BossHpByEnemyId[{enemyId}] 不能小于 0。");
-
                 if (requestedEnemyHp > baseData.RealHp)
                 {
                     StartMaxHP = StartHpWithoutPassive = requestedEnemyHp;
@@ -2921,10 +2920,7 @@ this.updateCurColor();
                 else
                 {
                     MaxHp = MaxHpAfterPassive = (long)baseData.RealHp;
-                    if (requestedEnemyHp == 0)
-                        Hp = 0;
-                    else
-                        Hp = requestedEnemyHp;
+                    Hp = requestedEnemyHp;
                 }
             }
             else if (UnitId >= 300000 && UnitId <= 399999)

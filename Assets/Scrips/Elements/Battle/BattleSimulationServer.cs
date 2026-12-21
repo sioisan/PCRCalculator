@@ -307,11 +307,7 @@ namespace Elements.Battle
         public bool IsSetMode { get; set; }
         public bool IsSemanMode { get; set; }
         public bool UseSequenceUB { get; set; }
-        public bool InfiniteBossHp { get; set; }
-        public long? BossCurrentHp { get; set; }
         public Dictionary<int, long> BossHpByEnemyId { get; set; }
-        public bool UsePlayerSettingHP { get; set; }
-        public long PlayerSetingHP { get; set; }
         public bool IsGuildBattle { get; set; } = true;
         public bool IsSkipping { get; set; } = true;
         public int WaveGroupId { get; set; } = 0;
@@ -337,6 +333,7 @@ namespace Elements.Battle
                 IsSetMode = this.IsSetMode,
                 IsSemanMode = this.IsSemanMode,
                 UseSequenceUB = this.UseSequenceUB,
+                BossHpByEnemyId = this.BossHpByEnemyId != null ? new Dictionary<int, long>(this.BossHpByEnemyId) : null,
                 IsGuildBattle = this.IsGuildBattle,
                 InfiniteBossHp = this.InfiniteBossHp,
                 BossCurrentHp = this.BossCurrentHp,
