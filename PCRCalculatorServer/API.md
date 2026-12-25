@@ -279,6 +279,7 @@ curl --fail-with-body \
 | 字段 | 含义 |
 | --- | --- |
 | `Success`、`Message` | 本项是否成功及说明，必须逐项判断 |
+| `SupportsBossHpByEnemyId` | `true` 表示服务端支持 `BossHpByEnemyId`。客户端在发送非空覆盖表时会要求此字段为 `true`，以拒绝旧服务端忽略覆盖值后返回的结果 |
 | `PlayerList`、`EnemyList` | 模拟实际使用的双方队伍配置 |
 | `BattleFrames` | 战斗结束逻辑帧 |
 | `CurrentSeed` | 本场实际采用的随机种子 |
@@ -289,6 +290,8 @@ curl --fail-with-body \
 | `OptimizationFitness` | `OptimizationTarget` 对应的单场评分，默认 `null` |
 | `TalentLevel`、`TalentSkill`、`TeamSkill` | 运行时强化信息描述 |
 | `Validation` | 服务端战斗状态快照，包含主 Boss 和 `EnemyHpSnapshots` 中各敌人的初始/结束 HP、最大 HP 与死亡状态；无法识别主敌人时 `Checked=false` |
+
+当请求包含非空 `BossHpByEnemyId` 时，客户端还会要求响应的 `SupportsBossHpByEnemyId` 为 `true`。旧版服务端可能忽略未知请求字段，升级前会返回错误而不会接受其模拟结果。
 
 ## 3. CalcStats 统计选项
 

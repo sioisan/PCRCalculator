@@ -239,6 +239,7 @@ namespace Elements.Battle
         public List<PCRCaculator.UnitData> PlayerList { get; set; }
         public List<PCRCaculator.UnitData> EnemyList { get; set; }
         public bool Success { get; set; }
+        public bool SupportsBossHpByEnemyId { get; set; }
         public string Message { get; set; }
         public BattleStatsData Stats { get; set; }
         // public float RemainingTime { get; set; }

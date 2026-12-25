@@ -2926,6 +2926,8 @@ this.updateCurColor();
                     else
                         Hp = requestedEnemyHp;
                 }
+                if (requestedEnemyHp == 0)
+                    IsDead = true;
             }
             else if (UnitId >= 300000 && UnitId <= 399999)
             {
