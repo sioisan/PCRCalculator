@@ -290,6 +290,8 @@ curl --fail-with-body \
 
 内置客户端会在当前 `GuildEnemyList` 中至少一个敌人 ID 命中非空 `BossHpByEnemyId` 时，要求每项成功响应的 `SupportsBossHpByEnemyId` 为 `true`。直接调用 API 的集成方也必须在使用结果或汇总评分前逐项执行相同检查；旧版服务端可能忽略未知请求字段并返回成功，未通过检查的结果应丢弃并在升级服务端后重跑。
 
+当请求包含非空 `BossHpByEnemyId` 时，客户端还会要求响应的 `SupportsBossHpByEnemyId` 为 `true`。旧版服务端可能忽略未知请求字段，升级前会返回错误而不会接受其模拟结果。
+
 ## 3. CalcStats 统计选项
 
 `CalcStats` 使用整数。`0` 关闭常规统计，`1` 和 `2` 都映射为基础统计加 UB 时间。其他正整数按位组合，并自动补上基础统计位 `1`。

@@ -3139,6 +3139,7 @@ namespace PCRCaculator.Guild
         public static void SaveSettingData(GuildSettingData settingData)
         {
             SaveManager.SaveTogether(settingData, CreateOpeningHpBackup(settingData));
+            SaveManager.Save(CreateOpeningHpBackup(settingData));
         }
 
         private static void RestoreOpeningHpBackup(GuildSettingData settingData)
@@ -3200,7 +3201,7 @@ namespace PCRCaculator.Guild
 
             var roster = string.Join(",", group.playerData.playrCharacters?.Select(unit => unit?.unitId ?? 0)
                 ?? Enumerable.Empty<int>());
-            return roster;
+            return $"{group.playerData.playerName ?? string.Empty}|{roster}";
         }
 
 
@@ -3389,8 +3390,7 @@ namespace PCRCaculator.Guild
         }
 
         private static long LegacyOpeningHp(GuildPlayerGroupData group, EnemyData enemy) =>
-            group.isViolent && group.playerSetingHP <= enemy.baseData.RealHp
-                ? DefaultOpeningHp(group, enemy) : group.playerSetingHP;
+            group.isViolent ? DefaultOpeningHp(group, enemy) : group.playerSetingHP;
 
         private void RefreshOpeningHp()
         {

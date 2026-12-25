@@ -333,7 +333,8 @@ namespace Elements.Battle
                 IsSetMode = this.IsSetMode,
                 IsSemanMode = this.IsSemanMode,
                 UseSequenceUB = this.UseSequenceUB,
-                BossHpByEnemyId = this.BossHpByEnemyId != null ? new Dictionary<int, long>(this.BossHpByEnemyId) : null,
+                // This map is read-only during simulation; sharing it avoids one full copy per repeat.
+                BossHpByEnemyId = this.BossHpByEnemyId,
                 IsGuildBattle = this.IsGuildBattle,
                 InfiniteBossHp = this.InfiniteBossHp,
                 BossCurrentHp = this.BossCurrentHp,
