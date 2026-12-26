@@ -20,8 +20,7 @@ Check(baseData.dataint[1] == 1_000_000 && baseData.dataint[2] == 1_000_100, "sta
 baseData.realhp = 99_999_999;
 baseData.CurrentHp = 99_999_993;
 Check(baseData.CurrentHp == 99_999_993 && baseData.RealHp == 99_999_999, "override stays independent");
-var cap = typeof(BattleUtil).GetMethod("GetEffectiveParameter", BindingFlags.NonPublic | BindingFlags.Static)!
-    .CreateDelegate<Func<LongWithEx, LongWithEx, LongWithEx>>();
+Func<LongWithEx, LongWithEx, LongWithEx> cap = BattleUtil.GetEffectiveParameter;
 Check((long)cap(1_900_000_000, 300_000_000) == 2_000_000_000, "upper bound");
 Check((long)cap(2_100_000_000, -200_000_000) == 1_900_000_000, "clamp after adjustments");
 Check((long)cap(-10, 30) == 30, "nonnegative base");

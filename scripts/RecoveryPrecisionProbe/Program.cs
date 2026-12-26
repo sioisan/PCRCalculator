@@ -1,6 +1,5 @@
 using PCRCaculator.SQL;
 using PCRCaculator;
-using PCRApi.CN;
 using SQLite4Unity3d;
 using System.Reflection;
 using Elements;
@@ -97,5 +96,6 @@ Console.WriteLine("PASS RecoveryPrecisionProbe");
 sealed class TestSource : IDataBaseManager
 {
     public string DataVer => "probe";
+    public bool RequiresUnhash => false;
     public byte[] ResolveDatabase() => throw new NotSupportedException();
 }
