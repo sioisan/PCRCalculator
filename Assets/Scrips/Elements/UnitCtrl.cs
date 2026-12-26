@@ -12020,15 +12020,13 @@ this.updateCurColor();
                     ToadDatas[0].Enable = false;
                 if (isLifeSteal)
                 {
-                    long previous = 0;
-                    if (damageSkill != null && damageSkill.UseAccumulatedDamage)
-                    {
-                        previous = damageSkill.AccumulatedLifeSteal;
-                        damageSkill.AccumulatedLifeSteal = previous + (long)_value;
-                    }
                     var tiers = MainManager.Instance.databaseCache.lifeStealAttenuation;
-                    if (tiers.Length > 0)
-                        _value = BattleUtil.DoubleToLongReverseTruncate(BattleUtil.ApplyRecoveryAttenuation(tiers, previous, (long)_value));
+                    if (tiers != null && tiers.Length > 0 && (tiers.Length > 1 || tiers[0].correction_value != 1d))
+                    {
+                        LongWithEx previous = damageSkill == null ? 0 : damageSkill.PreviousDrain(_value);
+                        _value = BattleUtil.DoubleToLongReverseTruncate(BattleUtil.ApplyRecoveryAttenuation(
+                            tiers, (DoubleWithEx)previous, (DoubleWithEx)_value));
+                    }
                 }
                 _value = IsAbnormalState(eAbnormalState.DISABLE_HEAL) ? 0 : _value + _valueSkillLifeSteal;
                 Hp = (Hp + _value);
@@ -12184,19 +12182,14 @@ this.updateCurColor();
                     wasChargeByAtk = true;
                 }
             }
-            else if (_setEnergyType == eSetEnergyType.BY_SET_DAMAGE)
+            if (_setEnergyType == eSetEnergyType.BY_SET_DAMAGE)
             {
-                double previous = 0;
-                if (damageSkill != null && damageSkill.UseAccumulatedDamage && !isSlipDamage)
-                {
-                    damageSkill.AccumulatedTpRecovery.TryGetValue(this, out previous);
-                    damageSkill.AccumulatedTpRecovery[this] = previous + (double)num;
-                }
                 var tiers = MainManager.Instance.databaseCache.tpRecoveryAttenuation;
-                if (tiers.Length > 1)
-                    num = num.Select(value => BattleUtil.ApplyRecoveryAttenuation(tiers, previous, value), "受击TP衰减");
-                else if (tiers.Length == 1)
-                    num *= tiers[0].correction_value;
+                if (tiers != null && tiers.Length > 0 && (tiers.Length > 1 || tiers[0].correction_value != 1d))
+                {
+                    DoubleWithEx previous = damageSkill == null || isSlipDamage ? 0d : damageSkill.PreviousTp(this, num);
+                    num = BattleUtil.ApplyRecoveryAttenuation(tiers, previous, num);
+                }
             }
             if (_hasNumberEffect && !battleManager.skipping)
             {

@@ -822,8 +822,6 @@ namespace PCRCaculator
                                 databaseCache.ailmentDataDic = dbTool.AilmentDataDic ?? databaseCache.ailmentDataDic;
                                 databaseCache.resistDataDic = dbTool.resistDataDic ?? databaseCache.resistDataDic;
                                 databaseCache.resistVariationData = dbTool.ResistVariationData;
-                                databaseCache.tpRecoveryAttenuation = dbTool.TpRecoveryAttenuation;
-                                databaseCache.lifeStealAttenuation = dbTool.LifeStealAttenuation;
                                 databaseCache.equipmentDic = dbTool.Dic8 ?? databaseCache.equipmentDic;
                                 if (databaseCache.equipmentDic != null && !databaseCache.equipmentDic.ContainsKey(999999))
                                     databaseCache.equipmentDic.Add(999999, EquipmentData.EMPTYDATA);
@@ -903,6 +901,8 @@ namespace PCRCaculator
                                 databaseCache.masterUnitSkillDataRf = masterRef.masterUnitSkillDataRf ?? databaseCache.masterUnitSkillDataRf;
                                 databaseCache.unitStoryEffectDic2 = (masterRef.Pair.Item2 ?? databaseCache.unitStoryEffectDic2);
                                 databaseCache.ereductionTable = masterRef.eReductions ?? databaseCache.ereductionTable;
+                                databaseCache.tpRecoveryAttenuation = masterRef.TpRecoveryAttenuation ?? Array.Empty<RecoveryAttenuation>();
+                                databaseCache.lifeStealAttenuation = masterRef.LifeStealAttenuation ?? Array.Empty<RecoveryAttenuation>();
                                 databaseCache.rbs = masterRef.rbs ?? databaseCache.rbs;
 
                                 try

@@ -185,6 +185,7 @@ namespace Elements
     {
         private bool pure => min == max;
         public bool MayBePositive => max > 0;
+        internal bool IsConstant => pure;
 
         public double ToDouble() => value;
         public long ToLong() => (long)value;

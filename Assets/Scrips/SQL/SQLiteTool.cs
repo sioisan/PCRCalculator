@@ -1242,6 +1242,11 @@ namespace PCRCaculator.SQL
                 Task.Run(() => Dic12 = GetSkillActionDes_cn()));
             tasks.Add(
                 Task.Run(() => eReductions = GetOptionalDatas<EReduction>().ToList()));
+            tasks.Add(Task.Run(() =>
+            {
+                TpRecoveryAttenuation = GetOptionalDatas<tp_recovery_at>().OrderBy(row => row.limit_value).ToArray();
+                LifeStealAttenuation = GetOptionalDatas<hp_drain_at>().OrderBy(row => row.limit_value).ToArray();
+            }));
             tasks.Add(
                 Task.Run(() => rbs = GetOptionalDatas<promotion_bonus>()
                     .Where(x => x.promotion_level > 0)
@@ -1353,8 +1358,6 @@ namespace PCRCaculator.SQL
 
             tasks.Add(Task.Run(() =>
             {
-                TpRecoveryAttenuation = GetOptionalDatas<tp_recovery_at>().OrderBy(row => row.limit_value).ToArray();
-                LifeStealAttenuation = GetOptionalDatas<hp_drain_at>().OrderBy(row => row.limit_value).ToArray();
                 ResistVariationData = GetOptionalDatas<resist_variation_data>()
                     .ToDictionary(row => row.resist_variation_id,
                         row => new[] { row.value_1, row.value_2, row.value_3, row.value_4 });
