@@ -946,15 +946,8 @@ namespace PCRCaculator
 
             try
             {
-                using var ms = new MemoryStream(raw);
-                var ab = am.LoadBundleFile(ms, fullname);
-                var assetsFileInstance = am.LoadAssetsFileFromBundle(ab, 0);
-                var info = am.GetBaseField(assetsFileInstance,
-                    assetsFileInstance.file.GetAssetsOfType(AssetClassID.AssetBundle).Single());
-
-                foreach (var val in info["m_Dependencies"]["Array"])
+                foreach (var depName in ReadBundleDependencyNames(fullname, raw))
                 {
-                    var depName = val.AsString;
                     if (string.IsNullOrEmpty(depName))
                         continue;
 
@@ -1235,6 +1228,13 @@ namespace PCRCaculator
             if (dependencyNamesByHash.TryGetValue(hash, out var names))
                 return (hash, names);
 
+            names = ReadBundleDependencyNames(fullname, raw);
+            dependencyNamesByHash[hash] = names;
+            return (hash, names);
+        }
+
+        private static string[] ReadBundleDependencyNames(string fullname, byte[] raw)
+        {
             using var stream = new MemoryStream(raw, writable: false);
             var reader = new AssetsManager();
             try
@@ -1242,16 +1242,13 @@ namespace PCRCaculator
                 var bundle = reader.LoadBundleFile(stream, fullname);
                 var file = reader.LoadAssetsFileFromBundle(bundle, 0);
                 var info = reader.GetBaseField(file, file.file.GetAssetsOfType(AssetClassID.AssetBundle).Single());
-                names = info["m_Dependencies"]["Array"].Children.Select(item => item.AsString).ToArray();
+                return info["m_Dependencies"]["Array"].Children.Select(item => item.AsString).ToArray();
             }
             finally
             {
                 // This reader owns only this scan, including partially loaded files on failure.
                 reader.UnloadAll();
             }
-
-            dependencyNamesByHash[hash] = names;
-            return (hash, names);
         }
 
         private static bool EnsureBundleDependenciesCachedStrict(

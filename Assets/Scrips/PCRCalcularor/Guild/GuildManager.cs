@@ -338,9 +338,6 @@ namespace PCRCaculator.Guild
 
 #if UNITY_5_3_OR_NEWER
         private GameObject eventPanel;
-        private Dropdown openingHpEnemy;
-        private int[] openingHpEnemyIds = Array.Empty<int>();
-        private GuildPlayerGroupData openingHpGroup;
         private Dropdown eventSchedule, eventQuest;
         private List<int> schedules;
         private List<EventQuest> quests;
