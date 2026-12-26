@@ -44,8 +44,10 @@ namespace Elements
             do
             {
                 yield return null;
+                if (Target == null || Target.IsDead || Target.IdleOnly)
+                    break;
                 Timer -= Target.DeltaTimeForPause;
-            } while (Timer >= 0.0 && !Target.IsDead && !Target.IdleOnly);
+            } while (Timer >= 0d);
 
             Disable();
         }
