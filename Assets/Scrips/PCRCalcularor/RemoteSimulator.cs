@@ -298,9 +298,15 @@ namespace PCRCaculator
 
                 for (int i = 0; i < requests.Count; i++)
                 {
-                    var bossHpByEnemyId = requests[i]?["BossHpByEnemyId"] as JObject;
-                    if (bossHpByEnemyId != null && bossHpByEnemyId.HasValues &&
-                        responses[i]?.Success == true && !responses[i].SupportsBossHpByEnemyId)
+                    var request = requests[i];
+                    var bossHpByEnemyId = request?["BossHpByEnemyId"] as JObject;
+                    var guildEnemyIds = request?["GuildEnemyList"] as JArray;
+                    bool usesBossHpOverride = request?["IsGuildBattle"]?.Value<bool>() != false &&
+                        bossHpByEnemyId != null && guildEnemyIds != null &&
+                        guildEnemyIds.Any(enemyId => enemyId.Type == JTokenType.Integer &&
+                            bossHpByEnemyId[enemyId.ToString()] != null);
+                    if (usesBossHpOverride && responses[i]?.Success == true &&
+                        !responses[i].SupportsBossHpByEnemyId)
                     {
                         throw new InvalidOperationException("当前脱机模拟服务端不支持 BossHpByEnemyId，请更新 server 程序后重试。");
                     }

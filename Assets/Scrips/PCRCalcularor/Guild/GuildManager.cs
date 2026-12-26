@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -3133,8 +3133,7 @@ namespace PCRCaculator.Guild
 
         public static void SaveSettingData(GuildSettingData settingData)
         {
-            SaveManager.Save(settingData);
-            SaveManager.Save(CreateOpeningHpBackup(settingData));
+            SaveManager.SaveTogether(settingData, CreateOpeningHpBackup(settingData));
         }
 
         private static void RestoreOpeningHpBackup(GuildSettingData settingData)
@@ -3196,7 +3195,7 @@ namespace PCRCaculator.Guild
 
             var roster = string.Join(",", group.playerData.playrCharacters?.Select(unit => unit?.unitId ?? 0)
                 ?? Enumerable.Empty<int>());
-            return $"{group.playerData.playerName ?? string.Empty}|{roster}";
+            return roster;
         }
 
 
@@ -3442,12 +3441,20 @@ namespace PCRCaculator.Guild
                 return;
 
             var overrides = group.bossHpByEnemyId ?? new Dictionary<int, long>();
-            // Convert the legacy shared value only when editing an enemy it used to affect.
+            // Convert every database enemy affected by the legacy shared setting before disabling it.
             if (UsesLegacyOpeningHp(group, GetEnemyDataByID(enemyId)))
             {
-                foreach (int id in openingHpEnemyIds)
+                var enemyIds = (EnemyDataDic != null ? EnemyDataDic.Keys.AsEnumerable() : Enumerable.Empty<int>())
+                    .Concat(openingHpEnemyIds).Distinct();
+                foreach (int id in enemyIds)
                 {
-                    var enemy = GetEnemyDataByID(id);
+                    EnemyData enemy = null;
+                    if (EnemyDataDic == null || !EnemyDataDic.TryGetValue(id, out enemy))
+                    {
+                        if (!openingHpEnemyIds.Contains(id))
+                            continue;
+                        enemy = GetEnemyDataByID(id);
+                    }
                     if (UsesLegacyOpeningHp(group, enemy) && !overrides.ContainsKey(id))
                         overrides[id] = LegacyOpeningHp(group, enemy);
                 }

@@ -1677,7 +1677,10 @@ namespace Elements.Battle
             {
                 UnitCtrl DAFOBMOGLKA = EnemyList[index];
                 DAFOBMOGLKA.OnDieForZeroHp += onDieEnemy;
-                SetupEnemyStartProcess(DAFOBMOGLKA, index);
+                if ((long)DAFOBMOGLKA.Hp <= 0L && !DAFOBMOGLKA.IsDead)
+                    DAFOBMOGLKA.SetCurrentHp(0L);
+                else
+                    SetupEnemyStartProcess(DAFOBMOGLKA, index);
             }
         }
         private void SetupEnemyStartProcess(UnitCtrl unit, int index)
