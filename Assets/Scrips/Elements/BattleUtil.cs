@@ -193,6 +193,14 @@ namespace Elements
       return (float)FloatToInt(_value * 1000f) / 1000f;
     }
 
+    internal static void ScaleRecovery(ref LongWithEx amount, ref LongWithEx skillDrain,
+        double sourceFactor, double targetReduction)
+    {
+      double factor = sourceFactor * (1d - targetReduction);
+      amount = DoubleToLong(factor * amount);
+      skillDrain = DoubleToLong(factor * skillDrain);
+    }
+
     internal static DoubleWithEx DamageEnergy(DoubleWithEx damage, double ratio)
     {
       // Saturate gains from zero-HP virtual enemies before applying skill multipliers.

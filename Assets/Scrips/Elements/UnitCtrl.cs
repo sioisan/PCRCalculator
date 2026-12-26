@@ -11993,9 +11993,7 @@ this.updateCurColor();
                 num = Math.Min(GetAbnormalStateMainValue(eAbnormalStateCategory.DECREASE_HEAL), 1.0);
             }
 
-            double recoveryMultiplier = (1.0 - num) * _healDownValue;
-            _value = BattleUtil.DoubleToLong(recoveryMultiplier * (DoubleWithEx)_value);
-            _valueSkillLifeSteal = BattleUtil.DoubleToLong(recoveryMultiplier * (DoubleWithEx)_valueSkillLifeSteal);
+            BattleUtil.ScaleRecovery(ref _value, ref _valueSkillLifeSteal, _healDownValue, num);
 
             if (IsAbnormalState(eAbnormalState.INHIBIT_HEAL) && _inhibitHealType != eInhibitHealType.NO_EFFECT)
             {
