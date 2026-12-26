@@ -24,8 +24,7 @@ namespace PCRCaculator
 
     public static class DatabaseCacheContract
     {
-        // 15: DatabaseCache 增加 talentLevelLimit / roleMasterySlotLevelLimit / roleMasteryEnhanceLevelLimit
-        public const int CurrentSchemaVersion = 27;
+        public const int CurrentSchemaVersion = 28;
 
         public static T ResolveSharedDatabase<T>(T primary, Func<T> createSeparate, bool sharesPrimary)
             where T : class
