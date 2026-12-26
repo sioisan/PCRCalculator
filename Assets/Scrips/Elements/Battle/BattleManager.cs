@@ -94,11 +94,11 @@ namespace Elements.Battle
         [SerializeField]
         private float energyStackValueDefeat = 200;//300f;
         [SerializeField]
-        private float energyStackRatioDamagedFront = 0.5F;//0.5f;
+        private double energyStackRatioDamagedFront = 0.5F;//0.5f;
         [SerializeField]
-        private float energyStackRatioDamagedMiddle = 0.5F;//0.75f;
+        private double energyStackRatioDamagedMiddle = 0.5F;//0.75f;
         [SerializeField]
-        private float energyStackRationDamageBack = 0.5f;
+        private double energyStackRationDamageBack = 0.5f;
         /*[SerializeField]
         private MotionBlur motionBlur;
         [SerializeField]
@@ -274,11 +274,11 @@ namespace Elements.Battle
 
         public float EnergyStackValueDefeat => energyStackValueDefeat;
 
-        public float EnergyStackRatioDamagedFront => energyStackRatioDamagedFront;
+        public double EnergyStackRatioDamagedFront => energyStackRatioDamagedFront;
 
-        public float EnergyStackRatioDamagedMiddle => energyStackRatioDamagedMiddle;
+        public double EnergyStackRatioDamagedMiddle => energyStackRatioDamagedMiddle;
 
-        public float EnergyStackRationDamageBack => energyStackRationDamageBack;
+        public double EnergyStackRationDamageBack => energyStackRationDamageBack;
 
         public float multiTargetEffectTime;
         public bool isShowMultiTarget;
@@ -5324,13 +5324,13 @@ namespace Elements.Battle
             try
             {
                 var start_tp = tempData.isGuildBattle && GuildManager.Instance.IsDungeonBossId(tempData.guildEnemy[0].enemy_id) ? "1,1,1,1,1" : GuildManager.Instance.SettingData.start_tp;
-                var st = start_tp.Split(',').Select(float.Parse).ToArray();
+                var st = start_tp.Split(',').Select(double.Parse).ToArray();
                 int up = Math.Min(st.Length, battleManager.UnitList.Count);
                 for (int i = 0; i < up; i++)
                 {
-                    battleManager.UnitList[i].energy = UnitDefine.MAX_ENERGY * st[i];
+                    battleManager.UnitList[i].energy = EnergyPrecision.Normalize(UnitDefine.MAX_ENERGY * st[i], UnitDefine.MAX_ENERGY);
 #if UNITY_5_3_OR_NEWER
-                    battleManager.UnitList[i].unitUI.SetTP(st[i]);
+                    battleManager.UnitList[i].unitUI.SetTP(battleManager.UnitList[i].EnegryAmount);
 #endif
                 }
             }

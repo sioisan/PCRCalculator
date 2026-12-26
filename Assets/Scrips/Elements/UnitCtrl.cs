@@ -2284,7 +2284,11 @@ namespace Elements
             private set
             {
                 energyjudged = false;
-                energy = value.Min(UnitDefine.MAX_ENERGY).Max(0f).Select(BattleUtil.DoubleToPerMille, "tpPerMille");
+#if DONT_USE_EX
+                energy = EnergyPrecision.Normalize(value, UnitDefine.MAX_ENERGY);
+#else
+                energy = value.Select(x => EnergyPrecision.Normalize(x, UnitDefine.MAX_ENERGY), "SetEnergy");
+#endif
                 if (!battleManager.skipping && unitUI != null)
                     unitUI.SetTP((float)energy / UnitDefine.MAX_ENERGY);
                 //this.energy = (float)Mathf.Min((float)UnitDefine.MAX_ENERGY, Mathf.Max(0.0f, value));
@@ -2996,9 +3000,9 @@ this.updateCurColor();
             if (IsBoss)
                 skillStackValDmg = 0; // guess this for initialize undecompilizable
             else if (_data.EnemyData != null && _data.EnemyData.virtual_hp != 0)
-                    skillStackValDmg = 1000.0 / _data.EnemyData.virtual_hp;
+                skillStackValDmg = 1000d / _data.EnemyData.virtual_hp;
             else
-                skillStackValDmg = 1000.0 / baseHp;
+                skillStackValDmg = baseHp == 0 ? double.PositiveInfinity : 1000d / baseHp;
             //卡rank相关tp获取惩罚……
             if (UnitId < 200000) // 看起来小精灵和分身不吃
             {
@@ -4610,7 +4614,7 @@ this.updateCurColor();
             bool flag = (long)this.Hp < (long)this.MaxHp && (int)this.WaveHpRecovery > 0;
             if (flag)
                 this.SetRecovery((int)((double)(int)this.WaveHpRecoveryZero * (double)num), UnitCtrl.eInhibitHealType.NO_EFFECT, this);
-            if ((double)this.Energy >= (double)UnitDefine.MAX_ENERGY || (int)this.WaveEnergyRecovery <= 0)
+            if (EnergyPrecision.IsFull(this.Energy) || (int)this.WaveEnergyRecovery <= 0)
                 return;
             if (flag)
                 this.StartCoroutine(this.waitCargeEnergy(_recoveryRate));
@@ -4630,7 +4634,7 @@ this.updateCurColor();
                 bool flag = (long)_source.Hp < _source.MaxHp && _source.WaveHpRecovery > 0;
                 if (flag)
                     _source.SetRecovery((int)_source.WaveHpRecoveryZero, eInhibitHealType.NO_EFFECT, _source);
-                if ((double)_source.Energy < UnitDefine.MAX_ENERGY && _source.WaveEnergyRecovery > 0)
+                if (!EnergyPrecision.IsFull(_source.Energy) && _source.WaveEnergyRecovery > 0)
                 {
                     if (flag)
                         yield return new WaitForSeconds(0.45f);
@@ -10132,7 +10136,7 @@ this.updateCurColor();
                 {
                     num *= _skill.AweValue;
                 }
-                ChargeEnergy(eSetEnergyType.BY_SET_DAMAGE, num * skillStackValDmg * battleManager.DodgeTPRecoverRatio, _hasEffect: false, this, _hasNumberEffect: false, eEffectType.COMMON, _useRecoveryRate: true, _isRegenerate: false, _energyChargeMultiple, damageSkill: _skill);
+                ChargeEnergy(eSetEnergyType.BY_SET_DAMAGE, BattleUtil.DamageEnergy(num, skillStackValDmg) * battleManager.DodgeTPRecoverRatio, _hasEffect: false, this, _hasNumberEffect: false, eEffectType.COMMON, _useRecoveryRate: true, _isRegenerate: false, _energyChargeMultiple, damageSkill: _skill);
             }
         }
 
@@ -11113,11 +11117,11 @@ this.updateCurColor();
             {
                 if (MainManager.Instance.PlayerSetting.tpCalculationChanged)
                 {
-                    var energy = b * skillStackValDmg;
+                    var energy = BattleUtil.DamageEnergy(b, skillStackValDmg);
                     ChargeEnergy(eSetEnergyType.BY_SET_DAMAGE, energy, false, this, false, eEffectType.COMMON, true, false, _energyChargeMultiple, damageSkill: _skill, isSlipDamage: _damageData.IsSlipDamage);
                 }
                 else
-                    ChargeEnergy(eSetEnergyType.BY_SET_DAMAGE, num5 * (float)skillStackValDmg, _source: this, _hasNumberEffect: false, _multipleValue: _energyChargeMultiple, damageSkill: _skill, isSlipDamage: _damageData.IsSlipDamage);
+                    ChargeEnergy(eSetEnergyType.BY_SET_DAMAGE, BattleUtil.DamageEnergy(num5, skillStackValDmg), _source: this, _hasNumberEffect: false, _multipleValue: _energyChargeMultiple, damageSkill: _skill, isSlipDamage: _damageData.IsSlipDamage);
             }
 
             if (num5 <= 0.0 && _damageData.ActionType == eActionType.FORCE_HP_CHANGE)
@@ -15049,7 +15053,7 @@ this.updateCurColor();
 
         public eConsumeResult ConsumeEnergy()
         {
-            if ((double)Energy < 1000.0)
+            if (!EnergyPrecision.IsFull(Energy))
                 return eConsumeResult.FAILED;
             double energy = (double)(0.0 + 1000.0 * EnergyReduceRateZero / 100.0);
             if (!unitActionController.Skill1IsChargeTime)
@@ -15074,7 +15078,7 @@ this.updateCurColor();
 
         public eConsumeResult ConsumeEnergySimulate()
         {
-            if ((double)Energy < 1000.0)
+            if (!EnergyPrecision.IsFull(Energy))
                 return eConsumeResult.FAILED;
             if (!unitActionController.Skill1IsChargeTime)
                 return eConsumeResult.SKILL_OK;
@@ -15219,7 +15223,7 @@ this.updateCurColor();
         {
             get
             {
-                if (!((double)Energy >= 1000.0)) return false;
+                if (!EnergyPrecision.IsFull(Energy)) return false;
 
                 if ((battleManager.BattleCategory == eBattleCategory.DUNGEON ||
                      battleManager.BattleCategory == eBattleCategory.TOWER ||
