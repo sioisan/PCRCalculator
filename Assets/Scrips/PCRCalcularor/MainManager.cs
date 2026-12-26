@@ -801,9 +801,12 @@ namespace PCRCaculator
 
                     // 数据库数据加载计时
                     var dbDataStopwatch = System.Diagnostics.Stopwatch.StartNew();
+                    // The JP mirror supplies the master tables and recovery rules.
+                    var masterRef = dbTool;
                     var dbDataTask = DatabaseCacheContract.RunAfterSuccessAsync(
                         Task.WhenAll(
-                            dbTool.ParallelGetAll()),
+                            dbTool.ParallelGetAll(),
+                            Task.Run(masterRef.LoadRecoveryAttenuation)),
                         () =>
                             {
                                 dbDataStopwatch.Stop();
@@ -897,7 +900,6 @@ namespace PCRCaculator
                                 databaseCache.skillNameAndDescribe_cn = dbTool3.Dic11 ?? databaseCache.skillNameAndDescribe_cn;
                                 databaseCache.skillActionDescribe_cn = dbTool3.Dic12 ?? databaseCache.skillActionDescribe_cn;
 
-                                var masterRef = (Version.useJP ? dbTool2 : dbTool3);
                                 databaseCache.masterUnitSkillDataRf = masterRef.masterUnitSkillDataRf ?? databaseCache.masterUnitSkillDataRf;
                                 databaseCache.unitStoryEffectDic2 = (masterRef.Pair.Item2 ?? databaseCache.unitStoryEffectDic2);
                                 databaseCache.ereductionTable = masterRef.eReductions ?? databaseCache.ereductionTable;

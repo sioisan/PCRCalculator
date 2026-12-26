@@ -1017,6 +1017,12 @@ namespace PCRCaculator.SQL
             return limit;
         }
 
+        internal void LoadRecoveryAttenuation()
+        {
+            TpRecoveryAttenuation = GetOptionalDatas<tp_recovery_at>().OrderBy(row => row.limit_value).ToArray();
+            LifeStealAttenuation = GetOptionalDatas<hp_drain_at>().OrderBy(row => row.limit_value).ToArray();
+        }
+
         // TRAP: this method uses thread static field, so make sure not to run the method two times at once
         public Task ParallelGetAll()
         {
@@ -1242,11 +1248,6 @@ namespace PCRCaculator.SQL
                 Task.Run(() => Dic12 = GetSkillActionDes_cn()));
             tasks.Add(
                 Task.Run(() => eReductions = GetOptionalDatas<EReduction>().ToList()));
-            tasks.Add(Task.Run(() =>
-            {
-                TpRecoveryAttenuation = GetOptionalDatas<tp_recovery_at>().OrderBy(row => row.limit_value).ToArray();
-                LifeStealAttenuation = GetOptionalDatas<hp_drain_at>().OrderBy(row => row.limit_value).ToArray();
-            }));
             tasks.Add(
                 Task.Run(() => rbs = GetOptionalDatas<promotion_bonus>()
                     .Where(x => x.promotion_level > 0)
