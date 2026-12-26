@@ -22,15 +22,9 @@ namespace Elements
         internal static DoubleWithEx CalcTranscendDamage(
             DoubleWithEx damage, DoubleWithEx totalDamage, double rate, double limit)
         {
-
-            DoubleWithEx ratio = totalDamage.Select(total =>
-            {
-                if (total == 0.0)
-                    return 0.0;
-                return Math.Min(rate * total, limit) / total;
-            }, $"transcend:{rate}:{limit}");
-
-            return damage * ratio;
+            // A zero sample must not discard the other outcomes of the same roll.
+            var denominator = totalDamage.Select(x => x == 0d ? 1d : x, "NonzeroTotal");
+            return (rate * totalDamage).Min(limit) * damage / denominator;
         }
 
         public void Disable()

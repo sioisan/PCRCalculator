@@ -166,25 +166,26 @@ namespace Elements
     }
     public static int DoubleToIntReverseTruncate(double _num)
     {
-      int num = (int)_num;
-      if (Approximately(num, _num))
-        return num;
-      return DoubleToInt(_num <= 0.0 ? System.Math.Floor(_num) : System.Math.Ceiling(_num));
+      int whole = (int)_num;
+      if (Approximately(whole, _num)) return whole;
+      return (int)(_num < 0d ? System.Math.Floor(_num) : System.Math.Ceiling(_num));
     }
+
     public static long DoubleToLongReverseTruncate(double _num)
     {
-      long num = (long)_num;
-      if (Approximately(num, _num))
-        return num;
-      return DoubleToLong(_num <= 0.0 ? System.Math.Floor(_num) : System.Math.Ceiling(_num));
+      long whole = (long)_num;
+      if (Approximately(whole, _num)) return whole;
+      return (long)(_num < 0d ? System.Math.Floor(_num) : System.Math.Ceiling(_num));
+    }
+
+    public static DoubleWithEx ReverseTruncateParameter(DoubleWithEx value)
+    {
+      return value.Select(x => DoubleToIntReverseTruncate(x), "ReverseInt");
     }
 
     public static LongWithEx DoubleToLongReverseTruncate(DoubleWithEx _num)
     {
-      long num = (long)_num;
-      if (Approximately(num, _num))
-        return num;
-      return _num <= 0.0 ? (LongWithEx)_num.Floor() : (LongWithEx)_num.Ceil();
+      return (LongWithEx)_num.Select(x => DoubleToLongReverseTruncate(x), "ReverseLong");
     }
 
     public static float FloatToPerMille(float _value)
