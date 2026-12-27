@@ -1287,13 +1287,14 @@ namespace PCRCaculator
                 }
             }
 
-            float to = 0;
-            foreach (UnitData a in playerData.playrCharacters)
+            int totalPower = 0;
+            foreach (UnitData character in playerData.playrCharacters)
             {
-                to += MainManager.Instance.UnitRarityDic[a.unitId].GetPowerValue(a, false, true);
+                UnitRarityData rarityData = MainManager.Instance.UnitRarityDic[character.unitId];
+                totalPower += Mathf.RoundToInt(rarityData.GetPowerValue(character));
             }
-            totalPointText_setting.text = (int)to + "";
-            playerData.totalpoint = (int)to;
+            totalPointText_setting.text = totalPower + "";
+            playerData.totalpoint = totalPower;
             isinstating = false;
 
             if (data.rank < 2) detailSliders_setting[4].maxValue = 0;

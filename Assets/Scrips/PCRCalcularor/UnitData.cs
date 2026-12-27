@@ -2346,6 +2346,10 @@ namespace PCRCaculator
             if (unit.uniqueEqLv > 0)
             {
                 pow += skillLevel[1] * 2 + 100;
+                if (unit.uniqueEqPlus)
+                {
+                    pow += skillLevel[1] * 3 + 100;
+                }
             }
             if (unit.uniqueEq2Lv >= 0)
             {
