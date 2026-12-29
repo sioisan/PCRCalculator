@@ -89,8 +89,6 @@ namespace PCRCalculatorServer
 
                     if (request.NeedOnceResult)
                     {
-                        var BattleResult = GuildCalculator.Instance.BattleResult;
-
                         List<string> errorList = new List<string>();
                         List<List<float>> ubExecTime = GuildCalculator.Instance.CreateUBExecTimeData();
                         var scheduledUb = MyGameCtrl.Instance.tempData.UBExecTimeList;
@@ -104,11 +102,12 @@ namespace PCRCalculatorServer
                                 }
                             }
                         }
-                        var currentFrame = BattleHeaderController.CurrentFrameCount;
-                        int additionalTime = (BattleResult == eBattleResult.WIN && true) ? 20 : 0;
-                        var backTime = Mathf.CeilToInt((MyGameCtrl.Instance.tempData.SettingData.limitTime * 60 - currentFrame) / 60.0f) + additionalTime;
-                        string prefix = true ? (BattleResult == eBattleResult.WIN ? "返" : "剩") : "剩";
-                        var detail = $"{prefix}{backTime}s";
+                        // Non-guild simulations have no SettingData. Use the actual battle
+                        // clock and award carry time only against a clan battle boss.
+                        bool clanBoss = request.IsGuildBattle && request.GuildEnemyList?.Count > 0 &&
+                            GuildManager.Instance.IsGuildBossId(request.GuildEnemyList[0]);
+                        int backTime = GuildCalculator.ResultSeconds(battleResult, BattleManager.Instance.BattleLeftTime, clanBoss);
+                        string prefix = clanBoss && battleResult == eBattleResult.WIN ? "返" : "剩";
                         onceResult = new OnceResultData
                         {
                             id = 0,
@@ -117,9 +116,9 @@ namespace PCRCalculatorServer
                             currentDamage = totalDamage,
                             randomSeed = MyGameCtrl.Instance.CurrentSeedForSave,
                             backTime = backTime,
-                            backTimeText = detail,
+                            backTimeText = $"{prefix}{backTime}s",
                             warnings = errorList,
-                            BattleResult = BattleResult,
+                            BattleResult = battleResult,
                         };
                     }
 
@@ -128,19 +127,18 @@ namespace PCRCalculatorServer
                         PlayerList = playerList,
                         EnemyList = enemyList,
                         Success = true,
+                        SupportsBossHpByEnemyId = true,
                         Message = "战斗模拟完成",
                         Stats = request.CalcStats != 0 || battleStats.NeedsActionProgressSnapshots()
                             ? battleStats.ToBattleStatsData()
                             : null,
                         BattleFrames = battleFrames,
                         CurrentSeed = currentSeed,
-                        TalentLevel = GuildManager.Instance.GetTalentLevelDescription(),
-                        TalentSkill = GuildManager.Instance.GetFinalTalentSkillNodeDescription(),
-                        TeamSkill = GuildManager.Instance.GetFinalTeamSkillNodeDescription(),
                         Result = battleResult,
                         OnceResult = onceResult,
                         OptimizationFitness = GetOptimizationFitness(request)
                     };
+                    MyGameCtrl.Instance.tempData.RequestEnhancements.Describe(response[index]);
 
                     if (request.IsGuildBattle && request.IsSemanMode)
                     {
@@ -267,6 +265,7 @@ namespace PCRCalculatorServer
                     PlayerList = first.PlayerList,
                     EnemyList = first.EnemyList,
                     Success = allSuccess,
+                    SupportsBossHpByEnemyId = first.SupportsBossHpByEnemyId,
                     Message = allSuccess ? $"战斗模拟完成（重复 {runs.Count} 次）" : (errors.Count > 0 ? string.Join(" | ", errors) : "部分重复模拟失败。"),
                     Stats = first.Stats,
                     BattleFrames = first.BattleFrames,

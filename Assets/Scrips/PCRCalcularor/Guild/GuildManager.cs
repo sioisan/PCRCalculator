@@ -2230,7 +2230,9 @@ namespace PCRCaculator.Guild
             }
             RandomSeed.text = "" + SettingData.GetCurrentRandomData().RandomSeed;
             UseFixedRandomSeed.isOn = SettingData.GetCurrentRandomData().UseFixedRandomSeed;
+#if !UNITY_5_3_OR_NEWER
             usePlayerSettingHP.isOn = SettingData.GetCurrentPlayerGroup().usePlayerSettingHP;
+#endif
             UpdateWeaknessSprites();
             if (selectedBossEnemyids[0] > 0)
             {
@@ -2349,6 +2351,7 @@ namespace PCRCaculator.Guild
             {
                 staticsettingData = new GuildSettingData(true);
             }
+            RestoreOpeningHpBackup(staticsettingData);
         }
         public void SaveDataToJson()
         {
@@ -2503,7 +2506,9 @@ namespace PCRCaculator.Guild
         }
         public void UBTimeHelpButton()
         {
-            string msg = "可以输入帧(>100)或秒(<90)\n帧从0开始到5400结束\n秒从90秒开始倒计时到0结束\n例如输入61.001保存则自动转成1860.001帧\nAuto和Set按钮为改变开场状态(非以前强制)";
+            string msg = "可以输入帧或倒计时秒数。小于90的帧请加 f，例如60.001f。\n"
+                + "无后缀且小于90的数字按倒计时秒数处理，例如90秒战斗中的61.001对应1740.001帧。\n"
+                + "帧的小数部分表示同帧 UB 顺序。Auto 和 Set 按钮用于改变开场状态。";
             MainManager.Instance.WindowConfigMessage(msg, null);
         }
         public void GuildBossDataEditButton(int index)
@@ -2998,6 +3003,69 @@ namespace PCRCaculator.Guild
         public static void SaveSettingData(GuildSettingData settingData)
         {
             SaveManager.Save(settingData);
+            SaveManager.Save(CreateOpeningHpBackup(settingData));
+        }
+
+        private static void RestoreOpeningHpBackup(GuildSettingData settingData)
+        {
+            if (!SaveManager.TryLoad(out GuildOpeningHpBackup backup) || backup?.groups == null)
+                return;
+
+            if (settingData?.guildPlayerGroupDatas == null)
+                return;
+
+            foreach (var entry in backup.groups)
+            {
+                if (entry == null || entry.groupIndex < 0 ||
+                    entry.groupIndex >= settingData.guildPlayerGroupDatas.Count)
+                    continue;
+
+                var group = settingData.guildPlayerGroupDatas[entry.groupIndex];
+                if (group == null || entry.enemyHp == null ||
+                    OpeningHpGroupSignature(group) != entry.groupSignature)
+                    continue;
+
+                var overrides = group.bossHpByEnemyId ?? new Dictionary<int, long>();
+                foreach (var pair in entry.enemyHp)
+                {
+                    if (!overrides.ContainsKey(pair.Key))
+                        overrides.Add(pair.Key, pair.Value);
+                }
+                group.bossHpByEnemyId = overrides.Count == 0 ? null : overrides;
+            }
+        }
+
+        private static GuildOpeningHpBackup CreateOpeningHpBackup(GuildSettingData settingData)
+        {
+            var backup = new GuildOpeningHpBackup();
+            if (settingData?.guildPlayerGroupDatas == null)
+                return backup;
+
+            for (int index = 0; index < settingData.guildPlayerGroupDatas.Count; index++)
+            {
+                var group = settingData.guildPlayerGroupDatas[index];
+                var signature = OpeningHpGroupSignature(group);
+                if (signature == null || group.bossHpByEnemyId == null || group.bossHpByEnemyId.Count == 0)
+                    continue;
+
+                backup.groups.Add(new GuildOpeningHpGroupBackup
+                {
+                    groupIndex = index,
+                    groupSignature = signature,
+                    enemyHp = new Dictionary<int, long>(group.bossHpByEnemyId)
+                });
+            }
+            return backup;
+        }
+
+        private static string OpeningHpGroupSignature(GuildPlayerGroupData group)
+        {
+            if (group?.playerData == null)
+                return null;
+
+            var roster = string.Join(",", group.playerData.playrCharacters?.Select(unit => unit?.unitId ?? 0)
+                ?? Enumerable.Empty<int>());
+            return $"{group.playerData.playerName ?? string.Empty}|{roster}";
         }
 
 
@@ -3091,6 +3159,15 @@ namespace PCRCaculator.Guild
             SaveDataToJson();
         }
 
+        private static long DefaultOpeningHp(GuildPlayerGroupData group, EnemyData enemy)
+        {
+            if (enemy.unit_id < 300000 || enemy.unit_id > 399999)
+                return enemy.baseData.RealHp;
+            if (group.isViolent) return Math.Max(0L, enemy.baseData.RealHp / 2 - 1);
+            long current = enemy.baseData.GetTruncatedParameter(eParamType.HP);
+            return current == 0 ? enemy.baseData.RealHp : current;
+        }
+
 #if UNITY_5_3_OR_NEWER
         private void RefreshOpeningHpEnemies(GuildPlayerGroupData group)
         {
@@ -3178,16 +3255,8 @@ namespace PCRCaculator.Guild
             group.usePlayerSettingHP && group.playerSetingHP > 0
             && enemy.unit_id >= 300000 && enemy.unit_id <= 399999;
 
-        private static long DefaultOpeningHp(GuildPlayerGroupData group, EnemyData enemy)
-        {
-            if (enemy.unit_id < 300000 || enemy.unit_id > 399999)
-                return enemy.baseData.RealHp;
-            return group.isViolent ? Math.Max(0L, enemy.baseData.RealHp / 2 - 1) : (long)enemy.baseData.Hp;
-        }
-
         private static long LegacyOpeningHp(GuildPlayerGroupData group, EnemyData enemy) =>
-            group.isViolent && group.playerSetingHP <= enemy.baseData.RealHp
-                ? DefaultOpeningHp(group, enemy) : group.playerSetingHP;
+            group.isViolent ? DefaultOpeningHp(group, enemy) : group.playerSetingHP;
 
         private void RefreshOpeningHp()
         {
@@ -3297,14 +3366,11 @@ namespace PCRCaculator.Guild
                 }
             }
         }
-        public string GetTalentLevelDescription()
+        public string GetTalentLevelDescription() =>
+            GetTalentLevelDescription(MainManager.Instance.TeamEnhanceData.talentLevelParameter);
+
+        internal string GetTalentLevelDescription(Dictionary<int, int> talentLevel)
         {
-            // var talentLevel = SettingData.GetCurrentPlayerGroup().talentLevel;
-#if ENABLE_THREADING
-            var talentLevel = MainManager.Instance.TeamEnhanceData.talentLevelParameter;
-#else
-            var talentLevel = MainManager.Instance.teamEnhanceData.talentLevelParameter;
-#endif
             string description = $"{TalentNames[0]}{talentLevel.GetValueOrDefault(1, 0)}，" +
                                $"{TalentNames[1]}{talentLevel.GetValueOrDefault(2, 0)}，" +
                                $"{TalentNames[2]}{talentLevel.GetValueOrDefault(3, 0)}，" +
@@ -3313,9 +3379,11 @@ namespace PCRCaculator.Guild
 
             return description;
         }
-        public string GetFinalTalentSkillNodeDescription()
+        public string GetFinalTalentSkillNodeDescription() =>
+            GetFinalTalentSkillNodeDescription(SettingData.GetCurrentPlayerGroup().talentSkill);
+
+        internal string GetFinalTalentSkillNodeDescription(Dictionary<int, int> talentSkill)
         {
-            var talentSkill = SettingData.GetCurrentPlayerGroup().talentSkill;
             var nodeChildrenDict = new Dictionary<int, List<int>>();
             var NodeDataDict = MainManager.Instance.TalentSkillNodeDic;
             foreach (var node in NodeDataDict.Values)
@@ -3411,9 +3479,11 @@ namespace PCRCaculator.Guild
                 ? $"第{pageNum}页 第{confluenceNum}合流 交点[{targetNodeLevel}级]"
                 : $"第{pageNum}页 第{confluenceNum}合流 左{leftCount}[{leftLevel}级] 中{middleCount}[{middleLevel}级] 右{rightCount}[{rightLevel}级]";
         }
-        public string GetFinalTeamSkillNodeDescription()
+        public string GetFinalTeamSkillNodeDescription() =>
+            GetFinalTeamSkillNodeDescription(SettingData.GetCurrentPlayerGroup().teamSkill);
+
+        internal string GetFinalTeamSkillNodeDescription(Dictionary<int, int> teamSkill)
         {
-            var teamSkill = SettingData.GetCurrentPlayerGroup().teamSkill;
             var activeTeamSkill = teamSkill?
                 .Where(node => node.Value > 0)
                 .ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
@@ -3552,6 +3622,20 @@ namespace PCRCaculator.Guild
     {
         public int[][] enemyIds;
     }
+    [Serializable]
+    public class GuildOpeningHpBackup
+    {
+        public List<GuildOpeningHpGroupBackup> groups = new List<GuildOpeningHpGroupBackup>();
+    }
+
+    [Serializable]
+    public class GuildOpeningHpGroupBackup
+    {
+        public int groupIndex;
+        public string groupSignature;
+        public Dictionary<int, long> enemyHp = new Dictionary<int, long>();
+    }
+
     [Serializable]
     public class GuildSettingData
     {

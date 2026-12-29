@@ -157,7 +157,7 @@ namespace ExcelHelper
 
             foreach (var pair in stateChanges
                          .SelectMany(entry => entry.Value.Select(data => (unitId: entry.Key, data)))
-                         .Where(item => item.data.changStateTo == UnitCtrl.ActionState.SKILL_1)
+                         .Where(item => item.data.changStateTo == UnitCtrl.ActionState.SKILL)
                          .OrderBy(item => item.data.realFrameCount)
                          .ThenBy(item => item.data.currentFrameCount))
             {

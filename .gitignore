@@ -79,6 +79,7 @@ logger.txt
 *.csproj
 *.csproj.user
 !PCRCalculatorServer/PCRCalculatorServer.csproj
+!tests/**/*.csproj
 !scripts/DatabaseAcquisitionProbe/DatabaseAcquisitionProbe.csproj
 PCRCAlculator.sln
 *.user
