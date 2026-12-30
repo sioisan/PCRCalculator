@@ -1728,6 +1728,7 @@ namespace Elements
 
         public bool IsForceLeftDirOrPartsBoss => IsForceLeftDir || IsPartsBoss;
 
+        private bool stopUpdateDamageFlag { get; set; }
         private ActionState currentState;
         public ActionState CurrentState
         {
@@ -2833,7 +2834,7 @@ this.updateCurColor();
                 MagicDefForDamagedEnergy = baseDataForEnergyCalc.GetTruncatedParameter(eParamType.MAGIC_DEF);
             }
 
-            // 普通角色的 EX 与其他被动在 WaveStartProcess 一起结算。召唤物保留显式覆盖值。
+            // 自身 EX 在被动阶段统一结算。这里只加调用方显式传入的覆盖值。
             if (exOverride != null) baseData += exOverride;
 
             Def = baseData.GetRoundedParameter(eParamType.DEF);
@@ -5522,11 +5523,16 @@ this.updateCurColor();
             {
                 if (overlapAbnormalStateIndexList.TryGetValue(eAbnormalState.HASTE, out var indexList7) && indexList7.Count > 0)
                 {
-                    foreach (var index in indexList7)
-                    {
-                        button?.SetAbnormalIcons(this, eStateIconType.HASTE, false, extraKey: overlapAbnormalStateData[index]);
-                    }
+                    var previous = new List<int>(indexList7);
                     indexList7.Clear();
+                    foreach (var index in previous)
+                    {
+                        var data = overlapAbnormalStateData[index];
+                        data.DisableBySwitch = true;
+                        data.SwitchingAbnormalState = _abnormalState;
+                        data.UpdateCoroutine.MoveNext();
+                        button?.SetAbnormalIcons(this, eStateIconType.HASTE, false, extraKey: data);
+                    }
                 }
 
                 if (_showsIcon)
@@ -5541,12 +5547,16 @@ this.updateCurColor();
             {
                 if (overlapAbnormalStateIndexList.TryGetValue(eAbnormalState.SLOW, out var indexList11) && indexList11.Count > 0)
                 {
-                    foreach (var index in indexList11)
-                    {
-
-                        button?.SetAbnormalIcons(this, eStateIconType.SLOW, false, extraKey: overlapAbnormalStateData[index]);
-                    }
+                    var previous = new List<int>(indexList11);
                     indexList11.Clear();
+                    foreach (var index in previous)
+                    {
+                        var data = overlapAbnormalStateData[index];
+                        data.DisableBySwitch = true;
+                        data.SwitchingAbnormalState = _abnormalState;
+                        data.UpdateCoroutine.MoveNext();
+                        button?.SetAbnormalIcons(this, eStateIconType.SLOW, false, extraKey: data);
+                    }
                 }
 
                 if (_showsIcon)
@@ -5601,11 +5611,8 @@ this.updateCurColor();
                 _action.AbnormalStateFieldAction.TargetAbnormalState = _abnormalState;
             if (_action != null)
                 _action.EnvironmentTargetAbnormalState = _abnormalState;
-            // bool isAbnormalState = this.IsNoDamageMotion() || this.IsAbnormalState(eAbnormalState.NO_ABNORMAL);
-            // bool isEnvironmentAbnormalState = action != null && action.IsEnvironmentAbnormalState;
-            // if ((isAbnormalState) && (!ABNORMAL_CONST_DATA[_abnormalState].IsBuff || isEnvironmentAbnormalState))
-            // TODO environment abnormal staet
-            if (!_isIgnoreDebuffImmune && (IsNoDamageMotion() || IsAbnormalState(eAbnormalState.NO_ABNORMAL)) && !ABNORMAL_CONST_DATA[_abnormalState].IsBuff)
+            if (!_isIgnoreDebuffImmune && (IsNoDamageMotion() || IsAbnormalState(eAbnormalState.NO_ABNORMAL)) &&
+                _action?.IsEnvironmentAbnormalState != true && !ABNORMAL_CONST_DATA[_abnormalState].IsBuff)
             {
                 BattleLogIntreface battleLog = this.battleLog;
                 UnitCtrl unitCtrl1 = _source;
@@ -5724,7 +5731,8 @@ this.updateCurColor();
 
                         int idx = prepareForUpdateOverlapAbnormalState(_abnormalState, data, _showsIcon);
 
-                        battleManager.AppendCoroutine(updateOverlapAbnormalState(_abnormalState, idx, _effectTime), ePauseType.SYSTEM);
+                        data.UpdateCoroutine = updateOverlapAbnormalState(_abnormalState, idx, _effectTime);
+                        battleManager.AppendCoroutine(data.UpdateCoroutine, ePauseType.SYSTEM);
                         return;
                     }
                     bool isAlreadyAbnormalState = IsAbnormalState(abnormalStateCategory);
@@ -5883,7 +5891,7 @@ this.updateCurColor();
             overlapAbnormalStateIndexList[_abnormalState].Remove(currentBehaviourIndex);
             overlapAbnormalStateData[currentBehaviourIndex].enable = false;
             var disableBySwitch = overlapAbnormalStateData[currentBehaviourIndex].DisableBySwitch;
-            // var switchAbnormalState = overlapAbnormalStateData[currentBehaviourIndex].SwitchAbnormalState;
+            var switchingAbnormalState = overlapAbnormalStateData[currentBehaviourIndex].SwitchingAbnormalState;
 
             overlapAbnormalStateData.Remove(currentBehaviourIndex);
 
@@ -5895,7 +5903,7 @@ this.updateCurColor();
             }
             else if (disableBySwitch)
             {
-                battleManager.RestartAbnormalStateField(this, _abnormalState, true); // TODO replace _abnormalState with switchAbnormalState
+                battleManager.RestartAbnormalStateField(this, switchingAbnormalState, true);
             }
             /*
             if (_abnormalState == eAbnormalState.SLOW_OVERLAP || _abnormalState == eAbnormalState.HASTE_OVERLAP)
@@ -6624,7 +6632,7 @@ this.updateCurColor();
             NoSkipOnChangeAbnormalState?.Invoke(this, ABNORMAL_CONST_DATA[_abnormalState].IconType,
                 _enable, GetCategoryDataSafe(abnormalStateCategory).Duration, describe);
             CallBackAbnormalStateChanged(GetCategoryDataSafe(abnormalStateCategory));
-            if (_enable || _switch)
+            if (_enable || _switch || _skipRestartField)
                 return;
             battleManager.RestartAbnormalStateField(this, _abnormalState, false);
         }
@@ -6925,16 +6933,17 @@ this.updateCurColor();
                     }
                 }
 
+                BasePartsData target = GetFirstParts();
                 DamageData damageData = new DamageData
                 {
-                    Target = GetFirstParts(),
+                    Target = target,
                     Damage = finalDamage,
                     DamageType = DamageData.eDamageType.NONE,
                     Source = categoryData.Source,
                     DamageSoundType = DamageData.eDamageSoundType.SLIP,
                     IsSlipDamage = true,
                     ActionType = eActionType.SLIP_DAMAGE,
-                    TargetIncludeMyTeam = this.IsOther == categoryData.Source.IsOther,
+                    TargetIncludeMyTeam = target.Owner.IsOther == categoryData.Source.IsOther || categoryData.IsEnvironmentAbnormalState,
                     IgnoreTalentBonusForRatioSlip = (_abnormalState == eAbnormalState.RATIO_SLIP),
                     OverrideDamageLimit = maxLimitDamage,
                     ExecAbsorber = delegate (long _damage)
@@ -8248,7 +8257,7 @@ this.updateCurColor();
             stateChangeData.MainValue = MainValue;
             //stateChangeData.SubValue = data.SubValue;
             //stateChangeData.SkillName = data.Skill.SkillName;
-            stateChangeData.SourceName = _statsSource.UnitName;
+            stateChangeData.SourceName = _statsSource?.UnitName ?? "???";
             stateChangeData.isBuff = true;
             stateChangeData.BUFF_Type = _kind;
             NoSkipOnAbnormalStateChange?.Invoke(UnitId, stateChangeData, BattleHeaderController.CurrentFrameCount);
@@ -9130,8 +9139,79 @@ this.updateCurColor();
         public double GetDebuffDamageUpValue()
         {
             if (debuffDamageUpDataList.Count == 0)
-                return 1f;
-            int num = GetNegativeEffectCount();
+                return 1.0;
+
+            // GiveValue 的取值 17 使用独立的计数规则。这里按国服增伤顺序读取状态。
+            int num = 0;
+            if (IsAbnormalState(eAbnormalState.SLOW)) num++;
+            if (overlapAbnormalStateIndexList[eAbnormalState.SLOW_OVERLAP].Count > 0) num++;
+            if (IsAbnormalState(eAbnormalState.PARALYSIS)) num++;
+            if (IsAbnormalState(eAbnormalState.FREEZE)) num++;
+            if (IsAbnormalState(eAbnormalState.CHAINED)) num++;
+            if (IsAbnormalState(eAbnormalState.CHAINED_ACN)) num++;
+            if (IsAbnormalState(eAbnormalState.SLEEP)) num++;
+            if (IsAbnormalState(eAbnormalState.STUN)) num++;
+            if (IsAbnormalState(eAbnormalState.STUN2)) num++;
+            if (IsAbnormalState(eAbnormalState.STONE)) num++;
+            if (IsAbnormalState(eAbnormalState.DETAIN)) num++;
+            if (IsAbnormalState(eAbnormalState.FAINT)) num++;
+            if (IsAbnormalState(eAbnormalState.PAUSE_ACTION)) num++;
+            if (IsAbnormalState(eAbnormalState.NPC_STUN)) num++;
+            if (IsAbnormalState(eAbnormalState.NO_EFFECT_SLIP_DAMAGE)) num++;
+
+            if (IsAbnormalState(eAbnormalState.POISON)) num++;
+            if (IsAbnormalState(eAbnormalState.POISON2)) num++;
+            if (IsAbnormalState(eAbnormalState.RATIO_SLIP)) num++;
+            if (IsAbnormalState(eAbnormalState.BURN)) num++;
+            if (IsAbnormalState(eAbnormalState.BLACK_FRAME)) num++;
+            if (IsAbnormalState(eAbnormalState.CURSE)) num++;
+            if (IsAbnormalState(eAbnormalState.CURSE2)) num++;
+            if (IsAbnormalState(eAbnormalState.VENOM)) num++;
+            if (IsAbnormalState(eAbnormalState.HEX)) num++;
+            if (IsAbnormalState(eAbnormalState.COMPENSATION)) num++;
+
+            if (IsAbnormalState(eAbnormalState.CONVERT)) num++;
+            if (IsAbnormalState(eAbnormalState.CONFUSION)) num++;
+            if (IsAbnormalState(eAbnormalState.CONFUSION2)) num++;
+            if (IsAbnormalState(eAbnormalState.PUPPET)) num++;
+            if (IsAbnormalState(eAbnormalState.MAGIC_DARK)) num++;
+            if (IsAbnormalState(eAbnormalState.PHYSICS_DARK)) num++;
+            if (IsAbnormalState(eAbnormalState.SILENCE)) num++;
+            if (IsAbnormalState(eAbnormalState.UB_SILENCE)) num++;
+            if (UbAbnormalDataList.Count > 0) num++;
+            if (IsAbnormalState(eAbnormalState.COUNT_BLIND)) num++;
+            if (IsAbnormalState(eAbnormalState.INHIBIT_HEAL)) num++;
+            if (IsAbnormalState(eAbnormalState.DISABLE_HEAL)) num++;
+            if (IsAbnormalState(eAbnormalState.FEAR)) num++;
+            if (IsAbnormalState(eAbnormalState.DECREASE_HEAL)) num++;
+            if (IsAbnormalState(eAbnormalState.TAUNT)) num++;
+            if (aweDatas.Count > 0) num++;
+            if (ToadDatas.Count > 0) num++;
+            if (IsAbnormalState(eAbnormalState.HEAL_DOWN)) num++;
+            if (IsAbnormalState(eAbnormalState.POISON_BY_BEHAVIOUR)) num++;
+            if (IsAbnormalState(eAbnormalState.CRYSTALIZE)) num++;
+            if (IsAbnormalState(eAbnormalState.ALL_FEAR)) num++;
+
+            if (debuffCounterDictionary[BuffParamKind.ATK] > 0) num++;
+            if (debuffCounterDictionary[BuffParamKind.DEF] > 0) num++;
+            if (debuffCounterDictionary[BuffParamKind.MAGIC_STR] > 0) num++;
+            if (debuffCounterDictionary[BuffParamKind.MAGIC_DEF] > 0) num++;
+            if (debuffCounterDictionary[BuffParamKind.DODGE] > 0) num++;
+            if (debuffCounterDictionary[BuffParamKind.PHYSICAL_CRITICAL] > 0) num++;
+            if (debuffCounterDictionary[BuffParamKind.MAGIC_CRITICAL] > 0) num++;
+            if (debuffCounterDictionary[BuffParamKind.ENERGY_RECOVER_RATE] > 0) num++;
+            if (debuffCounterDictionary[BuffParamKind.LIFE_STEAL] > 0) num++;
+            if (debuffCounterDictionary[BuffParamKind.MOVE_SPEED] > 0) num++;
+            if (debuffCounterDictionary[BuffParamKind.PHYSICAL_CRITICAL_DAMAGE_RATE] > 0) num++;
+            if (debuffCounterDictionary[BuffParamKind.MAGIC_CRITICAL_DAMAGE_RATE] > 0) num++;
+            if (debuffCounterDictionary[BuffParamKind.ACCURACY] > 0) num++;
+            if (debuffCounterDictionary[BuffParamKind.RECEIVE_CRITICAL_DAMAGE_RATE] > 0) num++;
+            if (debuffCounterDictionary[BuffParamKind.RECEIVE_PHYSICAL_AND_MAGIC_DAMAGE_PERCENT] > 0) num++;
+            if (debuffCounterDictionary[BuffParamKind.RECEIVE_PHYSICAL_DAMAGE_PERCENT] > 0) num++;
+            if (debuffCounterDictionary[BuffParamKind.RECEIVE_MAGIC_DAMAGE_PERCENT] > 0) num++;
+            if (debuffCounterDictionary[BuffParamKind.MAX_HP] > 0) num++;
+            if (debuffCounterDictionary[BuffParamKind.BUFF_ENHANCE] > 0) num++;
+
             double num2 = 1.0;
             foreach (DebuffDamageUpData debuffDamageUpData in debuffDamageUpDataList)
             {
@@ -9366,7 +9446,9 @@ this.updateCurColor();
           int _waveNumber,
           UnitCtrl _unit)
         {
-            initializePassiveSkillList(_unitData.ExSkill, _passiveInitType, _waveNumber, _unit);
+            // 召唤物的 EX 开关只控制自身 EX，队伍被动由 ConsiderEquipmentAndBonus 控制。
+            if (_unit?.IsSummonOrPhantom != true || MainManager.Instance.PlayerSetting.exDivisionFixed)
+                initializePassiveSkillList(_unitData.ExSkill, _passiveInitType, _waveNumber, _unit);
             initializePassiveSkillList(_unitData.FreeSkill, _passiveInitType, _waveNumber, _unit);
             initializePassiveSkillList(_unitData.MainSkill, _passiveInitType, _waveNumber, _unit);
         }
@@ -9519,8 +9601,6 @@ this.updateCurColor();
 
         private void applyPassiveSkillValue(bool _first)
         {
-            if (IsSummonOrPhantom)
-                return;
             int pokeaebgpib = battleManager.CurrentWave;
             int index = 0;
             foreach (KeyValuePair<eParamType, PassiveActionValue> _passiveActionKV in addPassiveValue(
@@ -12740,10 +12820,9 @@ this.updateCurColor();
             UnitCtrl unitCtrl = this;
             float time = 0.0f;
             bool[] shakeStarted = new bool[unitCtrl.gameStartShakes.Count];
-            var purpose = battleManager.GetPurpose();
             if (gameStartEffects != null && battleManager.SpBattleShieldEffect == null &&
-                (purpose == eSpecialBattlePurpose.SHIELD ||
-                 purpose == eSpecialBattlePurpose.ABSORBER && battleManager.CurrentEnemyPoint < battleManager.GetPurposeCount()))
+                battleManager.GetPurpose() == eSpecialBattlePurpose.ABSORBER &&
+                battleManager.CurrentEnemyPoint < battleManager.GetPurposeCount())
                 AppendCoroutine(CreateGameStartShield(), ePauseType.SYSTEM);
             while (true)
             {
@@ -13506,11 +13585,16 @@ this.updateCurColor();
             }
         }
 
+        public void StopUpdateDamage()
+        {
+            stopUpdateDamageFlag = true;
+        }
+
         private IEnumerator updateDamage(int _thisId)
         {
             //MyOnChangeState?.Invoke(UnitId,CurrentState, BattleHeaderController.CurrentFrameCount);
             float time = 0.0f;
-            while (_thisId == damageCoroutineId)
+            while (!stopUpdateDamageFlag && _thisId == damageCoroutineId)
             {
                 if ((long)Hp <= 0L)
                 {
@@ -13575,14 +13659,12 @@ this.updateCurColor();
                         {
                             GetCurrentSpineCtrl().Pause();
                         }
-                        while (IsUnableActionState() && (long)Hp > 0L)
+                        while (IsUnableActionState() && (long)Hp != 0L)
                         {
-                            /*if (_thisId != damageCoroutineId)
-                                yield break;
-                            yield return null;*/
                             BattleSpineController currentSpineCtrl3 = GetCurrentSpineCtrl();
-                            if (_thisId != damageCoroutineId)
+                            if (stopUpdateDamageFlag || _thisId != damageCoroutineId)
                             {
+                                stopUpdateDamageFlag = false;
                                 yield break;
                             }
                             if (!isInitPause && !isSpecialSleepStatus)
@@ -13606,7 +13688,7 @@ this.updateCurColor();
                         resumeIsStopState = true;
                     }
                     GetCurrentSpineCtrl().Resume();
-                    if ((long)Hp <= 0L)
+                    if ((long)Hp == 0L)
                     {
                         CurrentState = ActionState.IDLE;
                         SetState(ActionState.DIE);
@@ -13619,13 +13701,14 @@ this.updateCurColor();
                     if (!GetCurrentSpineCtrl().IsPlayAnimeBattle && !IsUnableActionState())
                     {
                         if (ToadRelease && IdleOnly)
-                            break;
+                            yield break;
                         SetState(ActionState.IDLE);
-                        break;
+                        yield break;
                     }
                     yield return null;
                 }
             }
+            stopUpdateDamageFlag = false;
         }
 
         private bool isPauseDamageMotion() => IsUnableActionState() && GetCurrentSpineCtrl().IsStopState && (specialSleepStatus == eSpecialSleepStatus.INVALID || specialSleepStatus == eSpecialSleepStatus.RELEASE);
@@ -14916,6 +14999,14 @@ this.updateCurColor();
 
         //public void StartAnnihilation() => StartCoroutine(unitActionController.StartAnnihilationSkillAnimation(++AnnihilationId));
 
+        private bool IsUnionBurstBlockedByIdleOnly()
+        {
+            var purpose = battleManager.GetPurpose();
+            return (purpose == eSpecialBattlePurpose.GET_POINT ||
+                    purpose == eSpecialBattlePurpose.SHIELD ||
+                    purpose == eSpecialBattlePurpose.ABSORBER) && IdleOnly;
+        }
+
         public bool IsSkillReady
         {
             get
@@ -14938,14 +15029,8 @@ this.updateCurColor();
                      !battleManager.GetAdvPlayed() ||
                      ModeChangeEnd)
                     return false;
-                /*switch (this.battleManager.GetPurpose())
-                {
-                    case eHatsuneSpecialPurpose.SHIELD:
-                    case eHatsuneSpecialPurpose.ABSORBER:
-                        if (this.IdleOnly)
-                            return false;
-                        break;
-                }*/
+                if (IsUnionBurstBlockedByIdleOnly())
+                    return false;
                 return ToadDatas.Count <= 0 && !IsAbnormalState(eAbnormalState.UB_SILENCE) && !IsUnbeatableForAutoRevival &&
                        !UbIsDisableByChangePattern &&
                        ((CurrentState != ActionState.UNION_BURST ||
@@ -14953,6 +15038,7 @@ this.updateCurColor();
                         (!IsUnableActionState() && CurrentState != ActionState.DAMAGE)) &&
                        (UnionBurstSkillId != 0 && !IsAbnormalState(eAbnormalState.SILENCE) &&
                         (!IsDead && CurrentState != ActionState.DIE) &&
+                        (!IsTauntState() || GetTauntSource().Owner.IsOther != IsOther) &&
                         (!IsConfusionOrConvert() && (long) Hp > 0L &&
                          (!isAwakeMotion && !unitActionController.DisableUBByModeChange))) &&
                        SkillLevels[UnionBurstSkillId] != 0 &&
@@ -14978,14 +15064,8 @@ this.updateCurColor();
                     battleManager.ActionStartTimeCounter > 0.0 ||
                     (battleManager.CountIsNotPartsBossReady > 0 || skillTargetList.Count == 0 || (battleManager.GameState != eBattleGameState.PLAY || !battleManager.GetAdvPlayed())) || ModeChangeEnd)
                     return false;
-                /*switch (this.battleManager.GetPurpose())
-                {
-                    case eHatsuneSpecialPurpose.SHIELD:
-                    case eHatsuneSpecialPurpose.ABSORBER:
-                        if (this.IdleOnly)
-                            return false;
-                        break;
-                }*/
+                if (IsUnionBurstBlockedByIdleOnly())
+                    return false;
                 return ToadDatas.Count <= 0 && !IsAbnormalState(eAbnormalState.UB_SILENCE) &&
                        !UbIsDisableByChangePattern &&
                        ((CurrentState != ActionState.UNION_BURST ||
@@ -14993,6 +15073,7 @@ this.updateCurColor();
                         (!IsUnableActionState() && CurrentState != ActionState.DAMAGE)) &&
                        (UnionBurstSkillId != 0 && !IsAbnormalState(eAbnormalState.SILENCE) &&
                         (!IsDead && CurrentState != ActionState.DIE) &&
+                        (!IsTauntState() || GetTauntSource().Owner.IsOther != IsOther) &&
                         (!IsConfusionOrConvert() && (long)Hp > 0L &&
                          (!isAwakeMotion && !unitActionController.DisableUBByModeChange))) &&
                        ((double)1000.0 >= 1000.0 && SkillLevels[UnionBurstSkillId] != 0 &&
@@ -15068,7 +15149,7 @@ this.updateCurColor();
 
             if (CurrentState != ActionState.IDLE) return false;
 
-            if (IsSummonOrPhantom && SummonSource != null && SummonSource.Hp < 0) return false;
+            if (IsSummonOrPhantom && (SummonSource == null || (long)SummonSource.Hp <= 0L)) return false;
             if (MyGameCtrl.Instance.IsAutoMode)
                 return true;
             return IsSummonOrPhantom;

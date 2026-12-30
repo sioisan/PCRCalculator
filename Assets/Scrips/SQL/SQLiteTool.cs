@@ -736,6 +736,7 @@ namespace PCRCaculator.SQL
     public sealed class SQLData : SQLiteTool
     {
         private Dictionary<int, List<unit_rarity>> rarityDic;
+        internal Dictionary<int, int> UnlockSkillRanks { get; private set; }
         private Dictionary<int, unit_skill_data> unitSkillDataDic;
         private Dictionary<int, List<unit_attack_pattern>> unitAttackPatternDic;
         private Dictionary<int, List<unit_promotion>> equipDic;
@@ -887,6 +888,12 @@ namespace PCRCaculator.SQL
             return limit;
         }
 
+        internal void LoadSpecialBattlePurposes()
+        {
+            HatsuneSpecialBattleDic = GetOptionalDatasDic<hatsune_special_battle>(
+                row => row.wave_group_id, row => row.wave_group_id > 0);
+        }
+
         internal void LoadResistVariationData()
         {
             ResistVariationData = new Battle.MasterResistVariationData();
@@ -919,6 +926,8 @@ namespace PCRCaculator.SQL
             var unitSkillDataDicTask = Task.Run(() =>
             {
                 unitSkillDataDic = GetDatasDic<unit_skill_data>(a => a.unit_id);
+                UnlockSkillRanks = GetOptionalDatas<unlock_skill_data>()
+                    .ToDictionary(row => row.unlock_skill, row => row.promotion_level);
             });
             var unitAttackPatternDicTask = Task.Run(() =>
             {
@@ -947,8 +956,7 @@ namespace PCRCaculator.SQL
             });
             var waveDicTask = Task.Run(() =>
             {
-                HatsuneSpecialBattleDic = GetOptionalDatasDic<hatsune_special_battle>(
-                    a => a.wave_group_id, a => a.purpose_type == (int)eSpecialBattlePurpose.ABSORBER);
+                LoadSpecialBattlePurposes();
                 waveDic = GetDatasDic<wave_group_data>(a => a.wave_group_id);
             });
             var enemyTalentWeaknessTask = Task.Run(() =>

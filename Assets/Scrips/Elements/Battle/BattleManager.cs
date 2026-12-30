@@ -34,7 +34,7 @@ namespace Elements.Battle
         {
             ++skillTargetCacheKey;
         }
-        public int ChangeSpeedOverwriteFieldCounter { get; set; }
+        public int ChangeSpeedOverwriteFieldCounter { get; private set; }
         public void AddChangeSpeedOverwriteFieldCounter()
         {
             ChangeSpeedOverwriteFieldCounter++;
@@ -2364,12 +2364,15 @@ namespace Elements.Battle
             ? enemyEnvironment 
             : unitEnvironment;
 
-            if (currentEnv != null && currentEnv.EnvironmentType == env.EnvironmentType)
+            if (currentEnv != null && currentEnv.Enable)
             {
-                currentEnv.ResetTimer();
-                return;
+                if (currentEnv.EnvironmentType == env.EnvironmentType)
+                {
+                    currentEnv.ResetTimer();
+                    return;
+                }
+                currentEnv.StopEnvironmentImmediately();
             }
-            currentEnv?.StopEnvironmentImmediately();
 
             if (isEnemySide) enemyEnvironment = env;
             else             unitEnvironment  = env;
@@ -5933,7 +5936,8 @@ namespace Elements.Battle
         public long AbsorberValue { get; set; }
         private hatsune_special_battle specialBattle;
 
-        public long GetPurposeCount() => specialBattle?.purpose_count ?? 0;
+        // UB readiness reads the wave purpose, but only ABSORBER uses the calculator's point counter.
+        public long GetPurposeCount() => GetPurpose() == eSpecialBattlePurpose.ABSORBER ? specialBattle.purpose_count : 0;
         public eSpecialBattlePurpose GetPurpose() => specialBattle == null
             ? eSpecialBattlePurpose.INVALID_VALUE : (eSpecialBattlePurpose)specialBattle.purpose_type;
 
@@ -5943,16 +5947,14 @@ namespace Elements.Battle
             AbsorberValue = 0L;
             SpBattleShieldEffect = null;
             specialBattle = null;
-            if (MainManager.Instance.databaseCache.HatsuneSpecialBattleDic?.TryGetValue(data.waveGroupId, out specialBattle) != true ||
-                data.ShieldEffectList == null || data.ShieldEffectList.Count == 0)
-                return;
-
-            AttachShield(BossUnit, data.ShieldEffectList);
+            MainManager.Instance.databaseCache.HatsuneSpecialBattleDic?.TryGetValue(data.waveGroupId, out specialBattle);
+            if (data.ShieldEffectList != null && data.ShieldEffectList.Count > 0)
+                AttachShield(BossUnit, data.ShieldEffectList);
         }
 
         internal void AttachShield(UnitCtrl source, List<SpBattleShieldEffect.ShieldEffectData> stages)
         {
-            if (CurrentEnemyPoint >= GetPurposeCount())
+            if (GetPurpose() != eSpecialBattlePurpose.ABSORBER || CurrentEnemyPoint >= GetPurposeCount())
                 return;
 
             // The prefab may be shared by simultaneous server battles.
@@ -6321,17 +6323,17 @@ namespace Elements.Battle
                 }
                 else
                 {
-                    //parameter = UnitUtility.CreateSummonUnitParameter(this._summonData.Owner.UnitParameter, this._summonData.SummonId, this._summonData.Skill.Level, this._summonData.ConsiderEquipmentAndBonus, this._summonData.Owner.MainSkill1Evolved);
                     PCRCaculator.UnitData ownerData = _summonData.Owner.unitData;
-                    unitData_my = new PCRCaculator.UnitData(_summonData.SummonId, _summonData.Skill.Level,ownerData.rarity,ownerData.rank);
+                    var summonSkill = UnitUtility.searchSummonSkill(_summonData.Owner.UnitParameter, ownerData)
+                        .Find(skill => skill.SummonTargetUnitId == _summonData.SummonId);
+                    unitData_my = new PCRCaculator.UnitData(_summonData.SummonId, _summonData.Skill.Level,
+                        ownerData.rarity, summonSkill?.PromotionLevel ?? ownerData.rank);
                     unitData_my.uniqueEqLv = ownerData.uniqueEqLv;
                     unitData_my.uniqueEq2Lv = ownerData.uniqueEq2Lv;
-                    parameter = TempData.CreateUnitParameter(unitData_my);
+                    parameter = TempData.CreateSummonUnitParameter(unitData_my, _summonData.ConsiderEquipmentAndBonus,
+                        _summonData.Owner.MainSkill1EvolutionType != SkillDefine.eSkillEvolutionType.NORMAL);
                 }
                 bool flag = (_summonData.SummonSide == SummonAction.eSummonSide.OURS) ? _summonData.Owner.IsOther : !_summonData.Owner.IsOther;
-
-                // TODO enemy & unit enhance info 
-                // may be ex+
 
                 var teamEnhance = flag
                     ? MyGameCtrl.Instance.EnemyTeamEnhanceForCurrentBattle
@@ -6340,12 +6342,6 @@ namespace Elements.Battle
                     !flag ? MyGameCtrl.Instance.tempData.LabyrinthEnhanceParameter : null);
                 unitCtrl.Initialize(parameter, flag, true, false, extra, unitData_my,
                     _summonData.ConsiderEquipmentAndBonus ? MainManager.Instance.UnitRarityDic[_summonData.Owner.unitData.PrefabId].GetBonusData(_summonData.Owner.unitData) : null,
-                    _summonData.ConsiderEquipmentAndBonus ? (
-                        MainManager.Instance.PlayerSetting.exDivisionFixed ?
-                        MainManager.Instance.UnitRarityDic[_summonData.Owner.unitData.PrefabId].GetEXSkillValue(unitData_my) :
-                        new BaseData()
-                        // MainManager.Instance.UnitRarityDic[_summonData.Owner.UnitId].GetEXSkillValueNoEv(unitData_my)
-                    ) : null,
                     summonType: _summonData.SummonType);
             _this.semanubmanager.ObserveEnemyUnit(unitCtrl);
                 if (!flag)

@@ -1,4 +1,5 @@
 using UnityEngine;
+using State = Elements.UnitCtrl.eAbnormalState;
 using Move = PCRCaculator.Battle.eMoveTypes;
 using System.Reflection;
 using Elements;
@@ -160,11 +161,56 @@ Check(unit.CalcAbnormalStateSpeed() == (float)(1d - .123456789d), "one final flo
     Check(Choose(721) == 22, "protected seal owner is skipped");
     target.ProtectionTargetData.Enable = false;
     Check(Choose(721) == 11 && Choose(2000) == 11, "unprotected owner counts");
+
+    var child = (IfForChildlenAction)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(IfForChildlenAction));
+    child.ActionDetail2 = 101;
+    child.ActionDetail3 = 102;
+    child.Value = new ValueDictionary { [eValueNumber.VALUE_1] = 11, [eValueNumber.VALUE_2] = 22, [eValueNumber.VALUE_3] = 1 };
+    child.TargetList = new() { parts };
+    child.TargetNum = 1;
+    var failures = new List<string>();
+    void Child(int detail, bool expected, double suppliedThreshold = 1)
+    {
+        child.ActionDetail1 = detail;
+        var skill = new Skill();
+        var enabled = new Dictionary<int, bool>();
+        var values = new ValueDictionary { [eValueNumber.VALUE_3] = suppliedThreshold };
+        child.ExecAction(unit, parts, 0, branchController, skill, 0, enabled, values, _ => { });
+        if (enabled[101] != expected || enabled[102] == expected || skill.EffectBranchId != (expected ? 11 : 22))
+            failures.Add($"child {detail}, expected {expected}");
+    }
+    flags[(int)State.SLOW] = false;
+    foreach (var state in new[] { State.POISON, State.POISON2,
+        State.POISON_BY_BEHAVIOUR, State.CURSE, State.CURSE2,
+        State.HEX, State.VENOM, State.FLIGHT })
+    {
+        flags[(int)state] = true;
+        Child(502, state is State.POISON or State.POISON2 or State.POISON_BY_BEHAVIOUR);
+        Child(501, state is State.CURSE or State.CURSE2);
+        Child(1602, state == State.FLIGHT);
+        if (Choose(1602) != (state == State.FLIGHT ? 11 : 22)) failures.Add("all 1602");
+        flags[(int)state] = false;
+    }
+    // Only the first target is in range. Its protector is the second target.
+    child.TargetList.Add(target.ProtectionTargetData.ProtectionParts);
+    Child(2001, false);
+    Child(2000, true, 2);
+    target.ProtectionTargetData.Enable = true;
+    Child(2000, false);
+    Child(2001, true);
+    child.TargetNum = 2;
+    child.Value[eValueNumber.VALUE_3] = 2;
+    Child(2001, false, 2);
+    child.Value[eValueNumber.VALUE_3] = Math.BitDecrement(2d);
+    Child(2001, false, Math.BitDecrement(2d));
+    Check(failures.Count == 0, string.Join(", ", failures));
 }
 
+LoopTriggerCheck.Run();
 ProtectionCheck.Run();
 SharedSpineCheck.Run();
 CurrentEnemyCheck.Run();
+IdleOnlyUnionBurstCheck.Run();
 
 lists[UnitCtrl.eAbnormalState.SLOW].Add(2);
 lists[UnitCtrl.eAbnormalState.HASTE].Add(3);
@@ -193,6 +239,11 @@ Check(moveOffset(new UnitCtrl(), movePart, null, moveValues).x == -16_777_216f,
 
 var moving = (MoveAction)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(MoveAction));
 typeof(MoveAction).GetProperty("initialState", hidden)!.SetValue(moving, UnitCtrl.ActionState.SKILL);
+var idleMover = new UnitCtrl();
+typeof(UnitCtrl).GetField("_idleOnly", hidden)!.SetValue(idleMover, true);
+var resetHeight = (System.Collections.IEnumerator)typeof(MoveAction).GetMethod("resetPositionY", hidden)!
+    .Invoke(moving, new object[] { new Skill(), idleMover })!;
+Check(!resetHeight.MoveNext(), "idle-only mover exits before reading animation or changing height");
 var controller = new UnitActionController();
 var interrupted = new Skill { SkillId = 42 };
 var nextSkill = new Skill { SkillId = 43 };
@@ -202,12 +253,113 @@ var returnEnd = (System.Collections.IEnumerator)typeof(MoveAction).GetMethod("mo
     .Invoke(moving, new object[] { controller, new UnitCtrl(), interrupted })!;
 Check(!returnEnd.MoveNext() && interrupted.Cancel && !nextSkill.Cancel, "interrupted return cancels only the moving skill");
 
+{
+    var oldGame = MyGameCtrl.Instance;
+    try
+    {
+        MyGameCtrl.Instance = new MyGameCtrl { IsAutoMode = true };
+        var manager = new BattleManager { skipping = true, UnitList = new() };
+        typeof(BattleManager).GetProperty("GameState")!.SetValue(manager, eBattleGameState.PLAY);
+        typeof(BattleManager).GetProperty("LKLFFOFDCHK", hidden)!.SetValue(manager, true);
+        var owner = new UnitCtrl();
+        var actor = new UnitCtrl { ToadDatas = new(), unitActionController = new(), UnionBurstSkillId = 1, StandByDone = true };
+        new GameObject().AddComponent(actor);
+        actor.Awake();
+        var battleField = typeof(UnitCtrl).GetField("staticBattleManager", hidden)!;
+        battleField.SetValue(owner, manager);
+        battleField.SetValue(actor, manager);
+        var hp = typeof(UnitCtrl).GetProperty(nameof(UnitCtrl.Hp))!;
+        hp.SetValue(actor, (LongWithEx)1L);
+        typeof(UnitCtrl).GetProperty(nameof(UnitCtrl.Energy))!.SetValue(actor, (DoubleWithEx)1000d);
+        actor.SkillLevels[1] = 1;
+        typeof(UnitCtrl).GetProperty("skillTargetList", hidden)!.SetValue(actor, new List<UnitCtrl> { owner });
+
+        Check(actor.IsAutoOrUbExecTrying(), "regular unit can auto without a summon source");
+        foreach (var type in new[] { SummonAction.eSummonType.SUMMON, SummonAction.eSummonType.PHANTOM })
+        {
+            actor.SummonType = type;
+            actor.SummonSource = owner;
+            hp.SetValue(owner, (LongWithEx)1L);
+            Check(actor.IsAutoOrUbExecTrying(), "living source allows auto UB");
+            hp.SetValue(owner, (LongWithEx)0L);
+            Check(!actor.IsAutoOrUbExecTrying(), "zero source HP blocks auto UB even before death state");
+            actor.pressing = true;
+            Check(actor.IsAutoOrUbExecTrying(), "explicit MZQ input still takes precedence");
+            actor.pressing = false;
+            actor.SummonSource = null;
+            Check(!actor.IsAutoOrUbExecTrying(), "missing source blocks auto UB");
+        }
+
+        actor.SummonType = SummonAction.eSummonType.NONE;
+        actor.TauntSource = new BasePartsData { Owner = owner };
+        var flags = (bool[])typeof(UnitCtrl).GetField("m_abnormalStateArr", hidden)!.GetValue(actor)!;
+        foreach (bool side in new[] { false, true })
+        {
+            owner.IsOther = actor.IsOther = side;
+            flags[(int)UnitCtrl.eAbnormalState.TAUNT] = false;
+            Check(actor.IsSkillReady && actor.IsSkillReadyExceptEnergy, "expired taunt ignores the old source");
+            flags[(int)UnitCtrl.eAbnormalState.TAUNT] = true;
+            Check(!actor.IsSkillReady && !actor.IsSkillReadyExceptEnergy, "same-side taunt blocks both UB gates");
+            owner.IsOther = !side;
+            Check(actor.IsSkillReady && actor.IsSkillReadyExceptEnergy, "opposing taunt still permits UB");
+        }
+    }
+    finally
+    {
+        MyGameCtrl.Instance = oldGame;
+    }
+}
+
 BattleFrameBoundaryCheck.Run();
 
 var beforeAction = BattleManager.Instance;
 try
 {
     BattleManager.Instance = new BattleManager { UnitList = new(), EnemyList = new(), skipping = true };
+    {
+        var owner = new UnitCtrl { gameObject = new GameObject() };
+        typeof(UnitCtrl).GetField("staticBattleManager", hidden)!.SetValue(owner, BattleManager.Instance);
+        owner.DummyPartsData = new BasePartsData { Owner = owner };
+        typeof(UnitCtrl).GetField("bottomTransform", hidden)!.SetValue(owner, owner.gameObject.transform);
+        var ctrl = new UnitActionController { Owner = owner, transform = owner.transform };
+        typeof(UnitActionController).GetField("staticBattleManager", hidden)!.SetValue(ctrl, BattleManager.Instance);
+        var shield = new AllUnitSealDamageCutAction { ActionDetail1 = 101, ActionDetail2 = 102 };
+        var direct = new ActionParameter { ActionId = 101, ActionChildrenIndexes = new() { 3 } };
+        var buff = new ActionParameter { ActionId = 102, ActionChildrenIndexes = new() };
+        var dependent = new ActionParameter { ActionChildrenIndexes = new() { 4 } };
+        var grandchild = new ActionParameter { ActionChildrenIndexes = new() };
+        var triggered = new Skill { ActionParameters = new() { shield, direct, buff, dependent, grandchild }, HasParentIndexes = new() { 3, 4 } };
+        foreach (var param in triggered.ActionParameters)
+        {
+            param.Initialize();
+            param.ActionType = param == shield ? eActionType.ALL_UNIT_SEAL_DAMAGE_CUT : eActionType.BUFF_DEBUFF;
+            param.TargetAssignment = eTargetAssignment.OWNER_SITE;
+            param.TargetSort = PriorityPattern.FORWARD;
+            param.TargetNum = 99;
+            param.TargetList = new();
+            param.Value = new() { [eValueNumber.VALUE_1] = 0 };
+        }
+        shield.ExecActionOnStart(triggered, owner, ctrl);
+        shield.ReadyAction(owner, ctrl, triggered);
+        var summon = new UnitCtrl { SummonType = SummonAction.eSummonType.SUMMON, SummonSource = owner };
+        summon.DummyPartsData = new BasePartsData { Owner = summon };
+        summon.DummyPartsData.SetAbnormalResistId(0, true);
+        typeof(UnitCtrl).GetField("staticBattleManager", hidden)!.SetValue(summon, BattleManager.Instance);
+        typeof(UnitCtrl).GetProperty("Hp")!.SetValue(summon, (LongWithEx)1000L);
+        var team = BattleManager.Instance.UnitList;
+        team.Add(summon);
+        ctrl.ExecSkillWithTargetPartsAndActionList(triggered, owner.DummyPartsData, new() { buff }, true);
+        Check(buff.TargetList.Count == 1 && buff.TargetList[0].Owner == summon, "a summon arriving after cast receives the triggered buff");
+        Check(direct.NoDelayExecByTriggerOnly && buff.NoDelayExecByTriggerOnly && dependent.NoDelayExecByTriggerOnly &&
+            !shield.NoDelayExecByTriggerOnly && !grandchild.NoDelayExecByTriggerOnly, "seal damage cut marks targets and direct children only");
+
+        team.Clear();
+        ctrl.ExecSkillWithTargetPartsAndActionList(triggered, owner.DummyPartsData, new() { buff }, true);
+        Check(!ctrl.ExecActionWithDelayAndTarget(buff, triggered, summon.DummyPartsData, 0).MoveNext(),
+            "a trigger-only action does not start on its own delay");
+        Check(buff.TargetList.Count == 0, "a departed summon is not targeted again");
+    }
+
     var filter = typeof(UnitActionController).GetMethod("filterTargetByFlight", hidden)!
         .CreateDelegate<Action<ActionParameter>>(new UnitActionController());
     var flying = new UnitCtrl();
@@ -366,6 +518,8 @@ finally
     BattleManager.Instance = previousManager;
 }
 
+Check(typeof(BattleManager).GetProperty("ChangeSpeedOverwriteFieldCounter")!.GetSetMethod(true)!.IsPrivate, "private field counter setter");
+
 var beforeEnvironment = BattleManager.Instance;
 try
 {
@@ -374,19 +528,52 @@ try
     var routines = new CoroutineManager();
     routines.Init(blackout);
     var battle = BattleManager.Instance = new BattleManager { EnvironmentCounterDic = new(), CurrentEnvironmentId = 7 };
+    typeof(BattleManager).GetProperty("BlackOutUnitList")!.SetValue(battle, blackout);
     typeof(BattleManager).GetProperty("CoroutineManager")!.SetValue(battle, routines);
     typeof(UnitCtrl).GetField("staticBattleManager", hidden)!.SetValue(caster, battle);
     typeof(UnitCtrl).GetProperty("Hp")!.SetValue(caster, (LongWithEx)1L);
-    var environment = new EnvironmentData { SourceUnit = caster, LimitTime = 10f };
-    environment.StartEnvironment();
+    var environment = new EnvironmentData { SourceUnit = caster, LimitTime = BattleManager.DeltaTime_60fps };
+    battle.ExecEnvironment(environment, false);
     Check(environment.Enable && environment.environmentId == 7 && battle.CurrentEnvironmentId == 8, "assign one environment ID");
     routines._Update();
     routines._Update();
     Check(environment.timer == 0f, "the caster's blackout does not advance a global environment");
     blackout.Clear();
     routines._Update();
+    Check(environment.timer == battle.DeltaTime && environment.Enable, "first active tick counts and equality stays active");
     routines._Update();
-    Check(environment.timer == BattleManager.DeltaTime_60fps, "the environment resumes with the system");
+    Check(environment.timer == 2 * battle.DeltaTime && !environment.Enable, "stop on the first tick beyond the limit");
+
+    var next = new EnvironmentData { SourceUnit = caster, LimitTime = 10f };
+    battle.ExecEnvironment(next, false);
+    Check(next.Enable && battle.EnvironmentCounterDic[0] == 1, "expired environment can start again");
+    var other = new EnvironmentData { SourceUnit = new UnitCtrl { IsOther = true }, LimitTime = 10f };
+    typeof(UnitCtrl).GetField("staticBattleManager", hidden)!.SetValue(other.SourceUnit, battle);
+    typeof(UnitCtrl).GetProperty("Hp")!.SetValue(other.SourceUnit, (LongWithEx)1L);
+    battle.ExecEnvironment(other, true);
+    Check(other.WaitingAnotherEnvironmentEnd && battle.EnvironmentCounterDic[0] == 2, "second environment waits");
+    next.StopEnvironmentImmediately();
+    Check(!other.WaitingAnotherEnvironmentEnd && battle.EnvironmentCounterDic[0] == 1, "resume the other side at one remaining environment");
+
+    void CheckWaveStop(EnvironmentData current, eBattleGameState state)
+    {
+        typeof(BattleManager).GetProperty("GameState")!.SetValue(battle, state);
+        routines._Update();
+        Check(!current.Enable && battle.EnvironmentCounterDic[0] == 0, "environment stops at " + state);
+    }
+    CheckWaveStop(other, eBattleGameState.WAIT_WAVE_END);
+    var last = new EnvironmentData { SourceUnit = caster, LimitTime = 10f };
+    battle.ExecEnvironment(last, false);
+    CheckWaveStop(last, eBattleGameState.NEXT_WAVE_PROCESS);
+
+    typeof(BattleManager).GetProperty("GameState")!.SetValue(battle, eBattleGameState.PLAY);
+    var alternate = new EnvironmentData { EnvironmentType = 1, SourceUnit = caster, LimitTime = 10f };
+    battle.ExecEnvironment(alternate, false);
+    Check(battle.EnvironmentCounterDic[0] == 0, "switching type must not stop an expired environment twice");
+    var replay = new EnvironmentData { SourceUnit = caster, LimitTime = 10f };
+    battle.ExecEnvironment(replay, false);
+    Check(replay.Enable && !replay.WaitingAnotherEnvironmentEnd && battle.EnvironmentCounterDic[0] == 1 &&
+        battle.EnvironmentCounterDic[1] == 0, "switching back does not wait for a stale environment");
 }
 finally
 {
