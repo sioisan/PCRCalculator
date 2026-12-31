@@ -494,18 +494,14 @@ namespace ExcelHelper
 
         private static string TimeText(int logicFrame)
         {
-            // 剩余帧数按 60 帧/秒折成时间：满 60 秒进位到分钟，秒保留两位小数（1:20.88 这种）。
+            // 剩余帧数按 60 帧/秒折成时间，有零头时向上进位到整秒。
             double remainingSeconds = (BattleTime * 60 - logicFrame) / 60.0;
             if (remainingSeconds < 0)
                 remainingSeconds = 0;
-            int minutes = (int)(remainingSeconds / 60.0);
-            double seconds = Math.Round(remainingSeconds - minutes * 60.0, 2);
-            if (seconds >= 60.0)
-            {
-                minutes++;
-                seconds -= 60.0;
-            }
-            return string.Format(CultureInfo.InvariantCulture, "{0}:{1:00.00}", minutes, seconds);
+            int totalSeconds = (int)Math.Ceiling(remainingSeconds);
+            int minutes = totalSeconds / 60;
+            int seconds = totalSeconds % 60;
+            return string.Format(CultureInfo.InvariantCulture, "{0}:{1:00}", minutes, seconds);
         }
 
         // ------------------------------------------------------------------
@@ -941,11 +937,54 @@ namespace ExcelHelper
 
         private static IEnumerable<string> BuildMzqBlock(GuildTimelineData timelineData)
         {
-            yield return "mzq导入用 这个py可以直接导入mzq";
+            yield return SaveStart + " 这个py可以直接导入mzq";
             yield return string.Empty;
             yield return PCRCaculator.MainManager.EncryptDES(JsonConvert.SerializeObject(timelineData));
             yield return string.Empty;
-            yield return "mzq导入用结束";
+            yield return SaveEnd;
+        }
+
+        private const string SaveStart = "mzq导入用";
+        private const string SaveEnd = "mzq导入用结束";
+
+        // Read only the embedded save. Never run the script or interpret its Python statements.
+        public static GuildTimelineData ReadTimeline(string path)
+        {
+            using (var reader = File.OpenText(path))
+            {
+                string payload = null;
+                bool inSave = false;
+                string line;
+                while ((line = reader.ReadLine()) != null)
+                {
+                    line = line.Trim();
+                    if (!inSave)
+                    {
+                        inSave = line.StartsWith(SaveStart + " ", StringComparison.Ordinal) || line == SaveStart;
+                        continue;
+                    }
+
+                    if (line == SaveEnd)
+                    {
+                        if (string.IsNullOrEmpty(payload))
+                            break;
+
+                        string json = PCRCaculator.MainManager.DecryptDES(payload);
+                        GuildTimelineData timeline = JsonConvert.DeserializeObject<GuildTimelineData>(json);
+                        if (timeline?.playerGroupData?.playerData?.playrCharacters != null)
+                            return timeline;
+                        break;
+                    }
+
+                    if (line.Length == 0)
+                        continue;
+                    if (payload != null)
+                        break;
+                    payload = line;
+                }
+            }
+
+            throw new InvalidDataException("脚本中没有完整的 MZQ 存档。");
         }
 
         private static string BuildMzqPayload(GuildTimelineData timelineData)
@@ -982,7 +1021,7 @@ namespace ExcelHelper
                 .Select(action => new[]
                 {
                     action.LogicFrame.ToString(CultureInfo.InvariantCulture),
-                    action.IsBoss ? string.Empty : TimeText(action.LogicFrame),
+                    TimeText(action.LogicFrame),
                     action.Name,
                     action.IsBoss ? string.Empty : action.Operation
                 })
