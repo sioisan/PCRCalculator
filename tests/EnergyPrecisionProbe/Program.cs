@@ -32,12 +32,18 @@ void CheckEnergyOnHit()
             .GetUninitializedObject(typeof(ChargeEnergyByDamage));
         charge.SkipAppendIsAlreadyExeced = true;
         charge.ActionDetail1 = 1;
+        DoubleWithEx roll = typeof(DoubleWithEx).IsValueType ? 0d : DoubleWithEx.Binomial(.5d, false, "rnd:0:499", 0);
         charge.ExecAction(recipient, new BasePartsData { Owner = recipient }, 0, null, new Skill(), 0, null,
-            new ValueDictionary { [eValueNumber.VALUE_1] = 3.125, [eValueNumber.VALUE_3] = Math.BitDecrement(3d),
+            new ValueDictionary { [eValueNumber.VALUE_1] = 3.125d + roll * .25d, [eValueNumber.VALUE_3] = Math.BitDecrement(3d),
                 [eValueNumber.VALUE_4] = 5, [eValueNumber.VALUE_5] = 60 });
         var onDamage = recipient.ChargeEnergyByReceiveDamageDictionary.Values.Single();
         for (int i = 0; i < 4; ++i) onDamage();
         Check((double)recipient.Energy == 9.375d, "exactly three charge-on-hit stacks");
+        for (int seed = 201; seed <= 232; seed++)
+        {
+            DoubleWithEx.SetState(seed);
+            Check(recipient.Energy.Emulate(seed) == 9.375d + roll.Emulate(seed) * .75d, "charge-on-hit retains its input");
+        }
         var visibility = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
         var advance = typeof(UnitCtrl).GetMethod("UpdateEnergyHealCombo", visibility)!.CreateDelegate<Action<float>>(recipient);
         var combo = typeof(UnitCtrl).GetField("energyHealComboCount", visibility)!;
@@ -85,6 +91,16 @@ var received = typeof(BattleUtil).GetMethod("DamageEnergy", BindingFlags.NonPubl
     .CreateDelegate<Func<DoubleWithEx, double, DoubleWithEx>>();
 Check((double)received(1.0029d, .5d) == .50145d, "unrounded damage gain");
 Check((double)received(0d, double.PositiveInfinity) == 0d, "virtual enemy with no damage");
+if (!typeof(DoubleWithEx).IsValueType)
+{
+    var hit = DoubleWithEx.Binomial(.5d, false, "rnd:0:499", 0);
+    var amount = received(hit, double.PositiveInfinity);
+    for (int seed = 401; seed <= 432; seed++)
+    {
+        DoubleWithEx.SetState(seed);
+        Check(amount.Emulate(seed) == (hit.Emulate(seed) == 0d ? 0d : int.MaxValue / 1000d), "virtual damage TP tests each roll");
+    }
+}
 double virtualGain = received(1d, double.PositiveInfinity);
 Check(double.IsFinite(virtualGain) && clamp(virtualGain, 1000d) == 1000d &&
     virtualGain * 0d == 0d, "virtual enemy with a disabled or ordinary gain");
@@ -150,6 +166,75 @@ Check(clamp(999.5d, 1000d) == 999.5d, "real deficit");
     owner.IsDead = true;
     routines._Update();
     Check(!owner.GetIsReduceEnergy(), "death releases energy drain");
+}
+
+void CheckInfinityHp(BattleManager battle, UnitCtrl caster, UnitCtrl boss)
+{
+    const BindingFlags hidden = BindingFlags.NonPublic | BindingFlags.Instance;
+    var request = new BattleSimulationRequest
+    {
+        TrialBattleInfinityHpActiveQuestIds = new[] { 90110001 }, TrialClanBattleInfinityHpModeKey = 90110001,
+        SekaiCurrentBossHp = 0
+    };
+    var copy = request.DeepClone();
+    request.TrialBattleInfinityHpActiveQuestIds[0] = 0;
+    var data = new TempData
+    {
+        EventStage = new() { TrialQuestId = 90110001, Category = eBattleCategory.TRIAL_BATTLE },
+        TrialBattleInfinityHpActiveQuestIds = copy.TrialBattleInfinityHpActiveQuestIds,
+        TrialClanBattleInfinityHpModeKey = copy.TrialClanBattleInfinityHpModeKey,
+        SekaiCurrentBossHp = copy.SekaiCurrentBossHp
+    };
+    typeof(BattleManager).GetField("tempData", hidden)!.SetValue(battle, data);
+    MyGameCtrl.Instance.tempData = data;
+    // Probability events resolve the attacker's current skill when a non-boss takes damage.
+    var skill = new Skill { SkillId = 2, SkillName = "Ratio damage" };
+    caster.CurrentSkillId = skill.SkillId;
+    caster.unitActionController = new UnitActionController { Owner = caster };
+    typeof(UnitActionController).GetProperty(nameof(UnitActionController.skillDictionary))!
+        .SetValue(caster.unitActionController, new Dictionary<int, Skill> { [skill.SkillId] = skill });
+    void SetMode(eBattleCategory mode) => typeof(BattleManager).GetProperty("BattleCategory")!.SetValue(battle, mode);
+    void Hit(UnitCtrl target, bool ignoreHp)
+    {
+        long old = (long)target.Hp;
+        long delivered = 0;
+        long amount = target.SetDamage(new DamageData
+        {
+            Source = caster, Target = target.DummyPartsData, ActionType = eActionType.RATIO_DAMAGE,
+            Damage = 100, IgnoreDef = true, IgnoreLogBarrier = true
+        }, false, 0, _skill: skill, _onDamageHit: damage => delivered = (long)damage);
+        Check(delivered == 100 && amount == 100 && (long)target.Hp == (ignoreHp ? old : old - 100),
+            $"damage vs HP for {battle.BattleCategory}, boss={target.IsBoss}, amount={amount}, hp={target.Hp}");
+    }
+
+    SetMode(eBattleCategory.TRIAL_BATTLE);
+    Hit(boss, true);
+    Hit(caster, false);
+    data.EventStage.TrialQuestId++;
+    Hit(boss, false);
+    SetMode(eBattleCategory.TRIAL_CLAN_BATTLE);
+    Hit(boss, true);
+    data.TrialClanBattleInfinityHpModeKey++;
+    Hit(boss, false);
+    SetMode(eBattleCategory.CLAN_BATTLE);
+    Check(!battle.IsBossInfinityHpBattle(), "regular battle never uses trial switches");
+    Hit(boss, false);
+
+    SetMode(eBattleCategory.GLOBAL_RAID);
+    data.EventStage = new() { Category = eBattleCategory.GLOBAL_RAID, WaveGroupId = 800100201 };
+    var opening = typeof(TempData).GetMethod("GetOpeningHp", hidden)!
+        .CreateDelegate<Func<int, int, PCRCaculator.BaseData, (long, long, bool)>>(data);
+    const long max = 2_500_000_000_000L;
+    var panel = new PCRCaculator.BaseData { realhp = max };
+    Check(opening(800100201, 307100, panel) == (1L, max, false), "defeated global boss starts alive at one");
+    typeof(UnitCtrl).GetProperty("Hp")!.SetValue(boss, (LongWithEx)1L);
+    Hit(boss, true);
+    data.SekaiCurrentBossHp = null;
+    Check(!battle.IsBossInfinityHpMode(), "missing raid progress must not imply defeat");
+    data.SekaiCurrentBossHp = 4_294_967_296L;
+    Check(opening(800100201, 307100, panel) == (4_294_967_296L, max, false), "global HP uses the full signed value");
+    typeof(UnitCtrl).GetProperty("Hp")!.SetValue(boss, (LongWithEx)4_294_967_296L);
+    Hit(boss, false);
 }
 
 void CheckAbsorber()
@@ -261,6 +346,7 @@ void CheckAbsorber()
         init(new TempData());
         Check(battle.GetPurpose() == eSpecialBattlePurpose.INVALID_VALUE && battle.AbsorberValue == 0 &&
               battle.CurrentEnemyPoint == 0, "ordinary wave drops the previous shield");
+        CheckInfinityHp(battle, caster, boss);
     }
     finally
     {

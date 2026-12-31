@@ -185,12 +185,14 @@ namespace Elements
         public eEffectType EffectType { get; set; }
 
         public bool IgnoreDecoy { get; set; }
+        public bool IgnoreProtect { get; set; }
         public bool IsExEquipSkillAction { get; set; }
         public List<UnitCtrl> ExecedMultiBossList { get; set; } = new List<UnitCtrl>();
         public Dictionary<UnitCtrl, double> AllSealDamageCutExecValueDic { get; set; } = new Dictionary<UnitCtrl, double>();
         public double AllSealDamageCutValueForCountZero { get; set; } = -1.0;
         // public bool AlreadyTriggerCause { get; set; } // no longer used
         public HashSet<TriggerAction> AlreadyTriggeredActions { get; set; }
+        public Dictionary<TriggerAction, HashSet<UnitCtrl>> AlreadyTriggeredTargetDictionary { get; set; }
         public bool IgnoreTriggerCausedByTrigger { get; set; }
 
 
@@ -213,6 +215,7 @@ namespace Elements
             AlreadyExecedData = new Dictionary<UnitCtrl, Dictionary<int, ActionExecedData>>();
             AlreadyExecedKeys = new Dictionary<UnitCtrl, List<int>>();
             AlreadyTriggeredActions = new HashSet<TriggerAction>();
+            AlreadyTriggeredTargetDictionary = new Dictionary<TriggerAction, HashSet<UnitCtrl>>();
             ReductionDamageDictionaryAtk = new Dictionary<BasePartsData, ReductionAmount>();
             ReductionDamageDictionaryAtkForEnergy = new Dictionary<BasePartsData, ReductionAmount>();
             ReductionDamageDictionaryMgc = new Dictionary<BasePartsData, ReductionAmount>();
@@ -293,6 +296,7 @@ namespace Elements
             ExecedMultiBossList.Clear();
             AllSealDamageCutExecValueDic.Clear();
             AlreadyTriggeredActions.Clear();
+            AlreadyTriggeredTargetDictionary.Clear();
             ReductionDamageDictionaryAtk.Clear();
             ReductionDamageDictionaryMgc.Clear();
             ReductionDamageDictionaryAll.Clear();
@@ -429,8 +433,7 @@ namespace Elements
                     num2 = value1;
                 DoubleWithEx num3 = 1;
                 if (divideValue != null && divideValue.TryGetValue(_type, out var value2))
-                    if ((double) value2 != 0.0)
-                        num3 = value2;
+                    num3 = value2.Select(x => x == 0d ? 1d : x, "NonzeroTotal");
                 DoubleWithEx num4 = 0.0;
                 // _action.Value.TryGetValue(_type, out num4);
                 num4 = _action.GetActionBaseValue(_owner, _type);

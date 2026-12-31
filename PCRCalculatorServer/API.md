@@ -162,6 +162,8 @@ curl --fail-with-body \
 
 ### 2.3 UnitData 角色养成
 
+自动满练度会按连结 Rank 对应的奖励计算额外等级上限和一号专武特化。公会战仍遵循计算器的等级加成开关。缺少特化解锁奖励或该角色的一号专属 EX 数据时，不会自动开启 `uniqueEqPlus`。
+
 精确回放时，设置 `ToMaxUnitAttr=false` 并提供完整养成配置，字段名按表中拼写传入。
 
 | 字段 | 类型 | 含义 |
@@ -287,7 +289,11 @@ curl --fail-with-body \
 | `OnceResult` | `NeedOnceResult=true` 时提供单场摘要，伤害读 `currentDamage` |
 | `OptimizationFitness` | `OptimizationTarget` 对应的单场评分，默认 `null` |
 | `TalentLevel`、`TalentSkill`、`TeamSkill` | 运行时强化信息描述 |
-| `Validation` | 当前 DTO 的预留字段，此控制器未填充 |
+| `Validation` | 本场请求种子、实际种子、伤害、帧数、主敌和逐敌血量快照 |
+
+`Validation.EnemyHpSnapshots` 记录开战时的非召唤、非幻影敌人。`Slot` 是从 0 开始的开战敌方列表下标，同一场内即使 `EnemyId` 或 `UnitId` 重复，也按开战实例记录 `InitialCurrentHp`、`InitialMaxHp`、`FinalHp` 和 `IsDead`。`RequestFixedSeed`、`RequestSeed` 来自请求，`CurrentSeed` 是实际种子。
+
+`Checked` 表示已采集敌人并检查开战当前 HP 是否超过最大 HP。单敌、非多部位公会战还检查胜利时主敌是否死亡。`Ok` 只表示上述检查通过，失败原因见 `FailureCode` 和 `FailureMessage`。这些诊断不影响 `Success`。
 
 ## 3. CalcStats 统计选项
 
@@ -359,7 +365,7 @@ curl --fail-with-body \
 
 `RepeatCount>1` 时，服务端会按同一配置展开多场模拟，但返回数组的长度仍与顶层输入请求数量相同。每个聚合结果有 `ResultList`、`BattleFramesList`、`CurrentSeedList`，分别保存各场结果、帧数和种子。
 
-顶层的 `Stats`、`OnceResult`、`OptimizationFitness` 和进度采样取自首个成功场。若全部失败，则取首项。`Success` 表示全部重复是否成功。希望读取各场伤害时，应提交多个顶层请求对象，并将各项 `RepeatCount` 设为 `1`。固定种子配置会重复使用同一个种子。
+`ValidationList` 按运行顺序保留各场诊断，失败项为 `null`。顶层的 `Validation`、`Stats`、`OnceResult`、`OptimizationFitness` 和进度采样取自首个成功场。若全部失败，则取首项。`Success` 表示全部重复是否成功。希望读取各场伤害时，应提交多个顶层请求对象，并将各项 `RepeatCount` 设为 `1`。固定种子配置会重复使用同一个种子。
 
 ### 5.2 单场 OptimizationFitness
 

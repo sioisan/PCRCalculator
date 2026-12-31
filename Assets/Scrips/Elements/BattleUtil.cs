@@ -91,7 +91,7 @@ namespace Elements
       return ret;
     }
 
-    public static float CalcDodgeByLevelDiffUseParam(int _level, UnitCtrl _source, BasePartsData _target, bool _isExEquipSkillAction, float _coefficient = 1)
+    public static float CalcHitRateByLevelDiffUseParam(int _level, UnitCtrl _source, BasePartsData _target, bool _isExEquipSkillAction, float _coefficient = 1)
     {
       var owner = _target.Owner;
 
@@ -99,19 +99,15 @@ namespace Elements
           return 1f;
 
       int targetLevel = _target.GetLevel();
-      float baseDodge = 1f + (float)(targetLevel - _level) / -100f;
-      if (targetLevel - _level <= 0)
-          baseDodge = 1f;
-      baseDodge *= _coefficient;
-      baseDodge = Mathf.Min(baseDodge, 1f);
+      float hitRate = Mathf.Min(1f, (Mathf.Max((float)(targetLevel - _level), 0f) / -100f + 1f) * _coefficient);
 
       long targetResist = owner.AbnormalStateDodgeResistZero;
       long sourceHit = _source.AbnormalStateDodgeHitZero;
 
       if (!_source.IsBonusEnemy && !_source.IsBoss && !_isExEquipSkillAction)
-          return baseDodge / (1f + targetResist / 10000f) * (1f + sourceHit / 10000f);
+          return hitRate / (1f + targetResist / 10000f) * (1f + sourceHit / 10000f);
 
-      return baseDodge;
+      return hitRate;
     }
 
 
@@ -130,7 +126,7 @@ namespace Elements
         case eBattleCategory.GLOBAL_RAID:
         case eBattleCategory.TOWER_CLOISTER:
         case eBattleCategory.KAISER_BATTLE_MAIN:
-        case eBattleCategory.KAISER_BATTLE_SUB:
+        case eBattleCategory.LEGION_BATTLE_SUB:
         case eBattleCategory.SPACE_BATTLE:
           return true;
         default:
@@ -235,7 +231,14 @@ namespace Elements
       // Zero-HP virtual enemies use Infinity in existing data. Keep the legacy
       // saturated gain finite so that a zero skill multiplier still gives zero.
       if (double.IsPositiveInfinity(ratio))
+      {
+#if DONT_USE_EX
         return (double)damage > 0d ? int.MaxValue / 1000d : (double)damage < 0d ? int.MinValue / 1000d : 0d;
+#else
+        var negative = damage.Select(x => x < 0d ? 1d : 0d, "lt:0");
+        return damage.Above(0d).SelectCritical(int.MaxValue / 1000d, negative.SelectCritical(int.MinValue / 1000d, 0d));
+#endif
+      }
       return damage * ratio;
     }
 

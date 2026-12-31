@@ -18,7 +18,7 @@ namespace PCRCaculator.Guild
         {
             public bool Debug;
             public int OffsetFrames = 30;
-            public bool X1;
+            public bool X1 = true;
             public bool X2;
             public bool X4;
 

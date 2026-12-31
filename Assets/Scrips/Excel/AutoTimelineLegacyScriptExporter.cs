@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using Elements;
+using Elements.Battle;
 using PCRCaculator.Guild;
 using Newtonsoft.Json;
 using UnitData = PCRCaculator.UnitData; // Elements 也有同名类，这里明确指向配队数据
@@ -44,6 +45,8 @@ namespace ExcelHelper
         private const int DirectPressToleranceFrames = 3;
         private const int BattleFrameLimit = 5400;
         private const int LastPauseClampFrame = BattleFrameLimit - 5;
+        private static int BattleTime => MyGameCtrl.Instance?.tempData?.SettingData?.limitTime
+            ?? BattleManager.DefaultBattleTimeSeconds;
 
         private static readonly string[] SpeedModes = { "x1", "x2", "x4" };
         private static readonly Regex ToleranceRegex =
@@ -157,7 +160,7 @@ namespace ExcelHelper
 
             foreach (var pair in stateChanges
                          .SelectMany(entry => entry.Value.Select(data => (unitId: entry.Key, data)))
-                         .Where(item => item.data.changStateTo == UnitCtrl.ActionState.SKILL)
+                         .Where(item => item.data.changStateTo == UnitCtrl.ActionState.UNION_BURST)
                          .OrderBy(item => item.data.realFrameCount)
                          .ThenBy(item => item.data.currentFrameCount))
             {
@@ -309,7 +312,7 @@ namespace ExcelHelper
             {
                 AppendLine(sb, "def debugFrame(frame, name):");
                 AppendLine(sb, "    # autopcr.getlFrame 算的有问题，这里自己计算");
-                AppendLine(sb, "    currentFrame = int((90.0 - autopcr.getTime()) * 60)");
+                AppendLine(sb, $"    currentFrame = int(({BattleTime}.0 - autopcr.getTime()) * 60)");
                 AppendLine(sb, "    if frame != currentFrame:");
                 AppendLine(sb, "        print(name + ' [ERROR]检测到当前帧数应为' + str(frame) + ', 实际帧数为' + str(currentFrame))");
                 AppendLine(sb, "        autopcr.waitOneFrame(); minitouch.press(\"暂停\")");
@@ -492,7 +495,7 @@ namespace ExcelHelper
         private static string TimeText(int logicFrame)
         {
             // 剩余帧数按 60 帧/秒折成时间：满 60 秒进位到分钟，秒保留两位小数（1:20.88 这种）。
-            double remainingSeconds = (BattleFrameLimit - logicFrame) / 60.0;
+            double remainingSeconds = (BattleTime * 60 - logicFrame) / 60.0;
             if (remainingSeconds < 0)
                 remainingSeconds = 0;
             int minutes = (int)(remainingSeconds / 60.0);
@@ -540,6 +543,7 @@ namespace ExcelHelper
                 AppendLine(sb, RoleRankLine(unit));
                 AppendLine(sb, RoleSkillLine(unit));
                 AppendLine(sb, RoleUniqueEqLine(unit));
+                AppendLine(sb, $"连结RANK:{unit.connectRank}");
                 AppendLine(sb, RoleExEquipLine(unit, 0, "EX武器"));
                 AppendLine(sb, RoleExEquipLine(unit, 1, "EX防具"));
                 AppendLine(sb, RoleExEquipLine(unit, 2, "EX首饰"));
@@ -611,6 +615,8 @@ namespace ExcelHelper
                 ? "  副属性:" + subs
                 : "  等级:" + level.ToString(CultureInfo.InvariantCulture);
             string tail = index < 2 ? "  " : string.Empty;
+            if (unit.exEquip != null && index < unit.exEquip.Length && unit.exEquip[index] > 0 && unit.ExceedRank(index) > 0)
+                body += $"/星{unit.ExceedRank(index)}";
             return $"{title}:{name}{body}{tail}";
         }
 
@@ -937,7 +943,7 @@ namespace ExcelHelper
         {
             yield return "mzq导入用 这个py可以直接导入mzq";
             yield return string.Empty;
-            yield return BuildMzqPayload(timelineData);
+            yield return PCRCaculator.MainManager.EncryptDES(JsonConvert.SerializeObject(timelineData));
             yield return string.Empty;
             yield return "mzq导入用结束";
         }

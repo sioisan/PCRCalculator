@@ -111,7 +111,7 @@ namespace ExcelHelper
             return AndroidTool.GetExcelPath();
 #else
             var str = StandaloneFileBrowser.OpenFilePanel(
-                "打开Excel", string.Empty, new ExtensionFilter[]
+                "打开存档或轴脚本", string.Empty, new ExtensionFilter[]
                 {
                     new ExtensionFilter("存档 / 脚本", "xlsx", "json", "py"),
                 }, false);
@@ -228,7 +228,8 @@ namespace ExcelHelper
                                         : new int[] { 0, 0, 0 },
                                     exEquipLevel = t["exEquipLevel"]?.Values<string>() is { } levelValues && levelValues.Any()
                                         ? levelValues.Select(int.Parse).ToArray()
-                                        : new int[] { 0, 0, 0 }
+                                        : new int[] { 0, 0, 0 },
+                                    exEquipExceedRank = t["exEquipExceedRank"]?.Values<int>().ToArray() ?? new int[3]
                                 };
                                 foreach (var key in unit.playLoveDic.Keys.ToArray())
                                 {
@@ -363,7 +364,21 @@ namespace ExcelHelper
             //打开windows框
             if (!string.IsNullOrEmpty(path))
             {
-                if (path.EndsWith(".json"))
+                if (path.EndsWith(".py", StringComparison.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        guildTimelineData = AutoTimelineLegacyScriptExporter.ReadTimeline(path);
+                        return true;
+                    }
+                    catch (Exception e)
+                    {
+                        guildTimelineData = null;
+                        MainManager.Instance.WindowConfigMessage("轴脚本导入失败。" + e.Message, failedAction);
+                        return false;
+                    }
+                }
+                if (path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
                 {
                     return ReadJsonTimeLineData(path, out guildTimelineData, failedAction);
                 }
@@ -469,6 +484,21 @@ namespace ExcelHelper
                 return BitConverter.ToString(hashBytes).Replace("-", "").ToLowerInvariant();
             }
         }
+        internal static void WriteAsmScript(GuildTimelineData timeline, string path)
+        {
+            int bossId = timeline.playerGroupData.selectedEnemyIDs[0];
+            var context = AsmTimelineScriptExporter.CreateContext(
+                timeline,
+                bossId,
+                GuildCalculator.Instance.PrimaryBossUnitIds,
+                timeline.playerGroupData.playerData.playrCharacters,
+                GuildManager.Instance.GetFinalTalentSkillNodeDescription(),
+                GuildManager.Instance.GetFinalTeamSkillNodeDescription());
+            int battleTime = MyGameCtrl.Instance?.tempData?.SettingData?.limitTime ??
+                BattleManager.DefaultBattleTimeSeconds;
+            File.WriteAllText(path, AsmTimelineScriptExporter.CreateContent(context, battleTime));
+        }
+
         public static bool AsmExportEnabled
         {
             get
@@ -566,24 +596,8 @@ namespace ExcelHelper
                 MainManager.Instance.WindowConfigMessage("EXCEL保存路径为：" + filePath + "\n是否打开？",()=> AndroidTool.ShowExcelFile(filePath));
 #endif
 
-            // Script Export
-
-            //if (File.Exists("patch_asm_exportaabbabab"))
-            //    File.WriteAllText(filePath + ".asm", CreateAsmString());
             if (AsmExportEnabled)
-            {
-                int bossId = TimelineData.playerGroupData.selectedEnemyIDs[0];
-                var context = AsmTimelineScriptExporter.CreateContext(
-                    TimelineData,
-                    bossId,
-                    GuildCalculator.Instance.PrimaryBossUnitIds,
-                    TimelineData.playerGroupData.playerData.playrCharacters,
-                    GuildManager.Instance.GetFinalTalentSkillNodeDescription(),
-                    GuildManager.Instance.GetFinalTeamSkillNodeDescription());
-                int battleTime = MyGameCtrl.Instance?.tempData?.SettingData?.limitTime ??
-                    BattleManager.DefaultBattleTimeSeconds;
-                File.WriteAllText(filePath + ".asm", AsmTimelineScriptExporter.CreateContent(context, battleTime));
-            }
+                WriteAsmScript(TimelineData, filePath + ".asm");
             if (PyExportEnabled)
                 AutoTimelineLegacyScriptExporter.WriteScriptSet(TimelineData, filePath,
                     GuildManager.Instance.GetFinalTalentSkillNodeDescription(),
@@ -1093,11 +1107,12 @@ namespace ExcelHelper
 
                 // 添加一个sheet
                 ExcelWorksheet worksheet1 = package.Workbook.Worksheets.Add("基础数据");
-                string[] HeadNames = new string[25]
+                string[] HeadNames = new string[28]
                 {
                     "角色ID","角色名字","角色等级","角色星级","好感度","Rank",
                     "左上", "右上", "左中","右中","左下","右下",
-                "UB","技能1","技能2","EX技能","专武1","专武2","EX武器","EX武器等级","EX防具","EX防具等级","EX首饰","EX首饰等级","高级设置"};
+                "UB","技能1","技能2","EX技能","专武1","专武2","EX武器","EX武器等级","EX防具","EX防具等级","EX首饰","EX首饰等级","高级设置",
+                "EX武器突破","EX防具突破","EX首饰突破"};
                 worksheet1.Cells[1, 1, 1, HeadNames.Length].Merge = true;//合并单元格(1行1列到1行6列)
                 worksheet1.Cells["A1"].Style.Font.Size = 16; //字体大小
                 worksheet1.Cells["A1"].Style.HorizontalAlignment = ExcelHorizontalAlignment.Center; //对其方式
@@ -1133,6 +1148,7 @@ namespace ExcelHelper
                     {
                         worksheet1.Cells[lineNum, 19 + i * 2].Value = unitData.exEquip[i];
                         worksheet1.Cells[lineNum, 19 + i * 2 + 1].Value = unitData.exEquipLevel[i];
+                        worksheet1.Cells[lineNum, 26 + i].Value = unitData.ExceedRank(i);
                     }
                     if (unitData.playLoveDic != null)
                     {

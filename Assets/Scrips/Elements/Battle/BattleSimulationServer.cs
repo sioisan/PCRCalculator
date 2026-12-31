@@ -12,6 +12,7 @@ using PCRCaculator.Battle;
 using PCRCaculator.Guild;
 using UnityEngine.UI;
 using System.Linq;
+using PCRCaculator.SQL;
 
 namespace Elements.Battle
 {
@@ -190,6 +191,18 @@ namespace Elements.Battle
     }
 
     [Serializable]
+    public sealed class EnemyHpSnapshotData
+    {
+        public int Slot { get; set; }
+        public int EnemyId { get; set; }
+        public int UnitId { get; set; }
+        public long InitialCurrentHp { get; set; }
+        public long InitialMaxHp { get; set; }
+        public long FinalHp { get; set; }
+        public bool IsDead { get; set; }
+    }
+
+    [Serializable]
     public class BattleResponseValidationData
     {
         public bool Checked { get; set; }
@@ -210,6 +223,7 @@ namespace Elements.Battle
         public long MainFinalHp { get; set; }
         public bool MainIsDead { get; set; }
         public bool SupportsSimpleGuildHpCheck { get; set; }
+        public List<EnemyHpSnapshotData> EnemyHpSnapshots { get; set; }
     }
 
     [Serializable]
@@ -244,6 +258,7 @@ namespace Elements.Battle
         public OnceResultData OnceResult { get; set; }
         public long? OptimizationFitness { get; set; }
         public BattleResponseValidationData Validation { get; set; }
+        public List<BattleResponseValidationData> ValidationList { get; set; }
     }
 
     public class BattleTask
@@ -336,6 +351,14 @@ namespace Elements.Battle
         public Dictionary<int, int> LabyrinthOwnedUnitRoleCounts { get; set; }
         public Dictionary<int, int> LabyrinthOwnedUnitTalentCounts { get; set; }
         public int LabyrinthAlphaRupee { get; set; }
+        public StoryRaidEventBurstDownParameter[] SreBurstDown { get; set; }
+        public int[] SreBurstEnd { get; set; }
+        public int SreSupportUnitId { get; set; }
+        public int[] TrialBattleInfinityHpActiveQuestIds { get; set; }
+        public int? TrialClanBattleInfinityHpModeKey { get; set; }
+        public long? SekaiCurrentBossHp { get; set; }
+        public int InvasionPartyIndex { get; set; }
+        public int[] InvasionRelicIds { get; set; }
         public int LabyrinthQuestId { get; set; }
         public int LabyrinthDifficulty { get; set; }
         public int BattleTime { get; set; } = 90;
@@ -349,6 +372,8 @@ namespace Elements.Battle
         public Dictionary<int, long> BossHpByEnemyId { get; set; }
         public bool IsGuildBattle { get; set; } = true;
         public bool IsSkipping { get; set; } = true;
+        // In-game UB playback setting, independent of simulation fast-forward.
+        public bool IsUbSkipMode { get; set; }
         // Shield prefab entries in descending StartValue order, starting at 100%.
         public List<SpBattleShieldEffect.ShieldEffectData> ShieldEffectList { get; set; }
         public int WaveGroupId { get; set; } = 0;
@@ -394,6 +419,7 @@ namespace Elements.Battle
                 BossHpByEnemyId = this.BossHpByEnemyId,
                 IsGuildBattle = this.IsGuildBattle,
                 IsSkipping = this.IsSkipping,
+                IsUbSkipMode = this.IsUbSkipMode,
                 TalentFullInfo = this.TalentFullInfo,
                 IsTalentQuest = this.IsTalentQuest,
                 ToMaxUnitAttr = this.ToMaxUnitAttr,
@@ -444,6 +470,15 @@ namespace Elements.Battle
                 LabyrinthOwnedUnitRoleCounts = this.LabyrinthOwnedUnitRoleCounts != null ? new Dictionary<int, int>(this.LabyrinthOwnedUnitRoleCounts) : null,
                 LabyrinthOwnedUnitTalentCounts = this.LabyrinthOwnedUnitTalentCounts != null ? new Dictionary<int, int>(this.LabyrinthOwnedUnitTalentCounts) : null,
                 LabyrinthAlphaRupee = this.LabyrinthAlphaRupee,
+                SreBurstDown = SreBurstDown?.Select(entry => new StoryRaidEventBurstDownParameter
+                    { BattleBonusId = entry.BattleBonusId, RemainTime = entry.RemainTime }).ToArray(),
+                SreBurstEnd = SreBurstEnd?.ToArray(),
+                SreSupportUnitId = SreSupportUnitId,
+                TrialBattleInfinityHpActiveQuestIds = TrialBattleInfinityHpActiveQuestIds?.ToArray(),
+                TrialClanBattleInfinityHpModeKey = TrialClanBattleInfinityHpModeKey,
+                SekaiCurrentBossHp = SekaiCurrentBossHp,
+                InvasionPartyIndex = this.InvasionPartyIndex,
+                InvasionRelicIds = InvasionRelicIds?.ToArray(),
                 LabyrinthQuestId = this.LabyrinthQuestId,
                 LabyrinthDifficulty = this.LabyrinthDifficulty,
             };

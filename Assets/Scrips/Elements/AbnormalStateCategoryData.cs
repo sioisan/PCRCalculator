@@ -10,6 +10,11 @@ namespace Elements
     public bool DisableBySwitch { get; set; }
     public UnitCtrl.eAbnormalState SwitchingAbnormalState { get; set; }
     public DoubleWithEx MainValue;
+#if !DONT_USE_EX
+    // Remaining capacity on rolls where the shield outlives the observed break.
+    internal DoubleWithEx ReplayBarrier;
+    internal float ReplayBarrierTime;
+#endif
     public const float SLIP_DAMAGE_INTERVAL_TIME = 1f;
     public float Time;
     public float Duration;
@@ -40,6 +45,7 @@ namespace Elements
     public int ActionDetail1 { get; set; }
     public int ActionDetail2 { get; set; }
     public IEnumerator UpdateCoroutine { get; set; }
+    public int StackNum { get; set; }
 
   }
 }
